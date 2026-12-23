@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>عداد اللعب — باقر الدرازي</title>
+
+  <!-- PWA & Mobile Metadata -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="عداد اللعب" />
+  <meta name="theme-color" content="#0f172a" id="metaThemeColor" />
+
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --text-color: #f8fafc;
+      --accent-color: #38bdf8;
+      --warn-color: #f97316;
+      --end-color: #ef4444;
+      --surface: rgba(15, 23, 42, 0.94);
+      --card: rgba(255, 255, 255, 0.08);
+      --card-border: rgba(255, 255, 255, 0.14);
+      --font-scale: 115;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      touch-action: manipulation;
+    }
+
+    /* Main full-screen tap stage */
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      transition: background-color 0.25s ease, color 0.25s ease;
+      cursor: pointer;
+      overflow: hidden;
+      padding:
+        calc(env(safe-area-inset-top, 0px) + 64px)
+        calc(env(safe-area-inset-right, 0px) + 16px)
+        calc(env(safe-area-inset-bottom, 0px) + 48px)
+        calc(env(safe-area-inset-left, 0px) + 16px);
+    }
+
+    /* Visual flash overlay */
+    #flashOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
+      z-index: 5;
+    }
+    #flashOverlay.flash-tap {
+      background: rgba(255, 255, 255, 0.16);
+      opacity: 1;
+    }
+    #flashOverlay.flash-warn {
+      background: rgba(249, 115, 22, 0.32);
+      opacity: 1;
+    }
+    #flashOverlay.flash-end {
+      background: rgba(239, 68, 68, 0.42);
+      opacity: 1;
+    }
+
+    /* Top bar controls (isolated from stage tap) */
+    .top-bar {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 14px);
+      left: calc(env(safe-area-inset-left, 0px) + 16px);
+      right: calc(env(safe-area-inset-right, 0px) + 16px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .top-controls {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .status-pill {
+      pointer-events: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.26);
+      color: var(--text-color);
+      opacity: 0.85;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .icon-btn {
+      width: 46px;
+      height: 46px;
+      min-width: 46px;
+      min-height: 46px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(0, 0, 0, 0.28);
+      color: var(--text-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.12s ease, background-color 0.2s ease;
+    }
+    .icon-btn:active {
+      transform: scale(0.93);
+    }
+    .icon-btn:focus-visible,
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 2px;
+    }
+
+    /* Timer display */
+    .timer-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      max-width: 100%;
+      text-align: center;
+      z-index: 10;
+    }
+
+    #timerDisplay {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      direction: ltr;
+      unicode-bidi: isolate;
+      max-width: 100%;
+      white-space: nowrap;
+      transition: color 0.2s ease, transform 0.12s ease;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.28);
+    }
+
+    #timerDisplay.state-warn {
+      color: var(--warn-color) !important;
+      animation: pulseWarn 0.45s ease;
+    }
+
+    #timerDisplay.state-end {
+      color: var(--end-color) !important;
+      animation: pulseEnd 0.55s ease;
+    }
+
+    @keyframes pulseWarn {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.07); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes pulseEnd {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+
+    #hintText {
+      margin-top: 18px;
+      font-size: 15px;
+      font-weight: 600;
+      opacity: 0.72;
+      letter-spacing: 0.01em;
+    }
+
+    /* Bottom developer credit */
+    .dev-footer {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.58;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* Settings Modal */
+    #settingsModal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 100;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: env(safe-area-inset-top, 0px) 0 0 0;
+    }
+    #settingsModal.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 88dvh;
+      background: #111827;
+      color: #f8fafc;
+      border-radius: 22px 22px 0 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    @media (min-width: 600px) {
+      #settingsModal {
+        align-items: center;
+        padding: 20px;
+      }
+      .modal-sheet {
+        border-radius: 22px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .close-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 20px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-body {
+      padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 22px) 18px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: #93c5fd;
+    }
+
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .chip-btn {
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f8fafc;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+    .chip-btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .input-field, .select-field {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 16px; /* >= 16px prevents iOS Safari auto-zoom */
+      font-family: inherit;
+    }
+
+    .custom-time-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .custom-time-row .input-field {
+      flex: 1;
+      direction: ltr;
+      text-align: center;
+    }
+
+    .action-btn {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 12px;
+      border: none;
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .secondary-btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .danger-btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fecaca;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .range-wrap input[type="range"] {
+      flex: 1;
+      height: 36px;
+      accent-color: #38bdf8;
+    }
+    .range-val {
+      min-width: 48px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+    }
+
+    .size-presets {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .theme-btn {
+      min-height: 44px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .color-pickers {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .color-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 8px 10px;
+      min-height: 46px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .color-box input[type="color"] {
+      width: 36px;
+      height: 30px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .sound-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sound-group:first-of-type {
+      border-top: none;
+      padding-top: 0;
+    }
+    .sound-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sound-label {
+      font-size: 14px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .upload-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .upload-label {
+      flex: 1;
+      min-height: 42px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px dashed rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .upload-input {
+      display: none;
+    }
+    .clear-file-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .clear-file-btn.visible {
+      display: inline-flex;
+    }
+
+    .ios-note {
+      font-size: 12px;
+      line-height: 1.5;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 44px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .modal-credit {
+      text-align: center;
+      font-size: 13px;
+      color: #94a3b8;
+      padding-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="flashOverlay" aria-hidden="true"></div>
+
+  <header class="top-bar">
+    <div class="status-pill" id="statusPill" aria-live="polite">جاهز</div>
+    <div class="top-controls">
+      <button type="button" class="icon-btn" id="pauseBtn" aria-label="إيقاف مؤقت أو استئناف">⏸️</button>
+      <button type="button" class="icon-btn" id="settingsBtn" aria-label="فتح الإعدادات">⚙️</button>
+    </div>
+  </header>
+
+  <main id="stage" role="button" tabindex="0" aria-label="اضغط في أي مكان للبدء أو إعادة العد التنازلي">
+    <div class="timer-wrap">
+      <div id="timerDisplay" aria-live="off">30</div>
+      <div id="hintText">اضغط في أي مكان للبدء</div>
+    </div>
+  </main>
+
+  <footer class="dev-footer">تطوير: باقر الدرازي</footer>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsHeading">
+    <div class="modal-sheet" id="modalSheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="settingsHeading">الإعدادات</h2>
+        <button type="button" class="close-btn" id="closeSettingsBtn" aria-label="إغلاق الإعدادات">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Duration -->
+        <section class="section-card">
+          <h3 class="section-title">مدة العداد (بالثواني)</h3>
+          <div class="chip-grid" id="timePresets">
+            <button type="button" class="chip-btn" data-sec="15">15 ث</button>
+            <button type="button" class="chip-btn" data-sec="30">30 ث</button>
+            <button type="button" class="chip-btn" data-sec="45">45 ث</button>
+            <button type="button" class="chip-btn" data-sec="60">60 ث</button>
+            <button type="button" class="chip-btn" data-sec="90">90 ث</button>
+            <button type="button" class="chip-btn" data-sec="120">120 ث</button>
+          </div>
+          <div class="custom-time-row">
+            <input type="text" inputmode="numeric" id="customSecInput" class="input-field" placeholder="وقت مخصص (مثلاً 25)" aria-label="أدخل وقت مخصص بالثواني" />
+            <button type="button" class="action-btn" id="applyCustomSecBtn">تطبيق</button>
+          </div>
+        </section>
+
+        <!-- Font Size -->
+        <section class="section-card">
+          <h3 class="section-title">حجم الأرقام</h3>
+          <div class="range-wrap">
+            <input type="range" id="fontScaleRange" min="50" max="160" step="5" aria-label="التحكم بحجم أرقام العداد" />
+            <span class="range-val" id="fontScaleVal">115%</span>
+          </div>
+          <div class="size-presets">
+            <button type="button" class="chip-btn" data-scale="70">صغير</button>
+            <button type="button" class="chip-btn" data-scale="100">متوسط</button>
+            <button type="button" class="chip-btn" data-scale="125">كبير</button>
+            <button type="button" class="chip-btn" data-scale="155">عملاق</button>
+          </div>
+        </section>
+
+        <!-- Sounds -->
+        <section class="section-card">
+          <h3 class="section-title">الأصوات والتنبيهات</h3>
+          <div class="ios-note">ملاحظة لمستخدمي الآيفون: تأكد من إيقاف زر الصامت الجانبي لسماع أصوات التنبيه بوضوح.</div>
+
+          <div class="range-wrap">
+            <label for="volumeRange" style="font-size:13px;font-weight:700;">مستوى الصوت</label>
+            <input type="range" id="volumeRange" min="0" max="100" step="5" />
+            <span class="range-val" id="volumeVal">100%</span>
+          </div>
+
+          <!-- Tap sound -->
+          <div class="sound-group">
+            <div class="sound-header">
+              <label class="sound-label" for="tapSoundSelect">صوت الضغط (إعادة العد)</label>
+              <button type="button" class="secondary-btn" data-test="tap">▶ تجربة</button>
+            </div>
+            <select id="tapSoundSelect" class="select-field">
+              <option value="soft_click">نقرة ناعمة</option>
+              <option value="wood_knock">طرقة خشب</option>
+              <option value="mech_switch">زر ميكانيكي</option>
+              <option value="blip">نبضة إلكترونية</option>
+              <option value="mute">صامت (بدون صوت)</option>
+            </select>
+            <div class="upload-row">
+              <label class="upload-label" for="tapFileInput">
+                <span id="tapFileName">📁 رفع صوت من جهازك</span>
+              </label>
+              <input type="file" id="tapFileInput" class="upload-input" accept="audio/*" />
+              <button type="button" class="clear-file-btn" id="clearTapFile" aria-label="حذف الصوت المخصص للضغط">✕</button>
+            </div>
+          </div>
+
+          <!-- Second 5 sound -->
+          <div class="sound-group">
+            <div class="sound-header">
+              <label class="sound-label" for="warnSoundSelect">صوت الثانية 5 (تنبيه)</label>
+              <button type="button" class="secondary-btn" data-test="warn">▶ تجربة</button>
+            </div>
+            <select id="warnSoundSelect" class="select-field">
+              <option value="double_beep">تنبيه مزدوج</option>
+              <option value="ring_bell">جرس حلبة خفيف</option>
+              <option value="radar">نبضة رادار</option>
+              <option value="soft_chime">نغمة تنبيه ناعمة</option>
+              <option value="clock_tick">دقة ساعة قوية</option>
+            </select>
+            <div class="upload-row">
+              <label class="upload-label" for="warnFileInput">
+                <span id="warnFileName">📁 رفع صوت من جهازك</span>
+              </label>
+              <input type="file" id="warnFileInput" class="upload-input" accept="audio/*" />
+              <button type="button" class="clear-file-btn" id="clearWarnFile" aria-label="حذف الصوت المخصص للثانية 5">✕</button>
+            </div>
+          </div>
+
+          <!-- Second 1 sound -->
+          <div class="sound-group">
+            <div class="sound-header">
+              <label class="sound-label" for="endSoundSelect">صوت الثانية 1 (الانتهاء)</label>
+              <button type="button" class="secondary-btn" data-test="end">▶ تجربة</button>
+            </div>
+            <select id="endSoundSelect" class="select-field">
+              <option value="stadium_buzzer">جرس ملاعب قوي</option>
+              <option value="referee_whistle">صافرة حكم</option>
+              <option value="boxing_bell">جرس الملاكمة</option>
+              <option value="loud_alarm">إنذار قوي</option>
+              <option value="quiz_end">نغمة انتهاء المسابقة</option>
+            </select>
+            <div class="upload-row">
+              <label class="upload-label" for="endFileInput">
+                <span id="endFileName">📁 رفع صوت من جهازك</span>
+              </label>
+              <input type="file" id="endFileInput" class="upload-input" accept="audio/*" />
+              <button type="button" class="clear-file-btn" id="clearEndFile" aria-label="حذف الصوت المخصص للثانية 1">✕</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Colors & Themes -->
+        <section class="section-card">
+          <h3 class="section-title">الألوان والثيمات</h3>
+          <div class="theme-grid" id="themePresets">
+            <button type="button" class="theme-btn" data-bg="#0f172a" data-fg="#f8fafc" style="background:#0f172a;color:#f8fafc;">ليلي</button>
+            <button type="button" class="theme-btn" data-bg="#000000" data-fg="#38bdf8" style="background:#000000;color:#38bdf8;">نيون أزرق</button>
+            <button type="button" class="theme-btn" data-bg="#052e16" data-fg="#4ade80" style="background:#052e16;color:#4ade80;">أخضر</button>
+            <button type="button" class="theme-btn" data-bg="#1e1b4b" data-fg="#fde047" style="background:#1e1b4b;color:#fde047;">ملكي</button>
+            <button type="button" class="theme-btn" data-bg="#ffffff" data-fg="#0f172a" style="background:#ffffff;color:#0f172a;">نهاري</button>
+            <button type="button" class="theme-btn" data-bg="#27272a" data-fg="#fb923c" style="background:#27272a;color:#fb923c;">بركاني</button>
+          </div>
+          <div class="color-pickers">
+            <label class="color-box">
+              <span>الخلفية</span>
+              <input type="color" id="bgColorInput" />
+            </label>
+            <label class="color-box">
+              <span>الأرقام</span>
+              <input type="color" id="fgColorInput" />
+            </label>
+          </div>
+          <label class="toggle-row">
+            <span>تفعيل الوميض والاهتزاز عند التنبيه</span>
+            <input type="checkbox" id="flashToggle" />
+          </label>
+        </section>
+
+        <button type="button" class="danger-btn" id="resetDefaultsBtn">استعادة الإعدادات الافتراضية</button>
+        <div class="modal-credit">تطبيق عداد اللعب — تطوير: باقر الدرازي</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const STORAGE_KEY = 'baqer_game_timer_v2';
+      const DB_NAME = 'baqer_game_timer_audio_db';
+      const DB_STORE = 'sounds';
+
+      const DEFAULTS = {
+        duration: 30,
+        fontScale: 115,
+        bgColor: '#0f172a',
+        fgColor: '#f8fafc',
+        volume: 100,
+        tapSound: 'soft_click',
+        warnSound: 'double_beep',
+        endSound: 'stadium_buzzer',
+        flashEnabled: true
+      };
+
+      // State
+      let settings = loadSettings();
+      let remaining = settings.duration;
+      let status = 'idle'; // 'idle' | 'running' | 'paused' | 'finished'
+      let intervalId = null;
+      let lastTapTime = 0;
+      let wakeLock = null;
+
+      // Audio
+      let audioCtx = null;
+      let masterGain = null;
+      let compressor = null;
+      const customBuffers = { tap: null, warn: null, end: null };
+      const customNames = { tap: '', warn: '', end: '' };
+
+      // Elements
+      const stage = document.getElementById('stage');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const hintText = document.getElementById('hintText');
+      const statusPill = document.getElementById('statusPill');
+      const flashOverlay = document.getElementById('flashOverlay');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const settingsBtn = document.getElementById('settingsBtn');
+      const settingsModal = document.getElementById('settingsModal');
+      const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+      const metaThemeColor = document.getElementById('metaThemeColor');
+
+      const customSecInput = document.getElementById('customSecInput');
+      const applyCustomSecBtn = document.getElementById('applyCustomSecBtn');
+      const fontScaleRange = document.getElementById('fontScaleRange');
+      const fontScaleVal = document.getElementById('fontScaleVal');
+      const volumeRange = document.getElementById('volumeRange');
+      const volumeVal = document.getElementById('volumeVal');
+      const tapSoundSelect = document.getElementById('tapSoundSelect');
+      const warnSoundSelect = document.getElementById('warnSoundSelect');
+      const endSoundSelect = document.getElementById('endSoundSelect');
+      const bgColorInput = document.getElementById('bgColorInput');
+      const fgColorInput = document.getElementById('fgColorInput');
+      const flashToggle = document.getElementById('flashToggle');
+      const resetDefaultsBtn = document.getElementById('resetDefaultsBtn');
+
+      // --- Safe Storage ---
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...DEFAULTS };
+          const parsed = JSON.parse(raw);
+          return { ...DEFAULTS, ...parsed };
+        } catch (e) {
+          return { ...DEFAULTS };
+        }
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+        } catch (e) {
+          // Ignore quota/private mode errors
+        }
+      }
+
+      // --- Arabic/Persian Digit Normalizer ---
+      function normalizeDigits(str) {
+        return String(str)
+          .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+          .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+          .replace(/[^\d]/g, '');
+      }
+
+      // --- IndexedDB for Custom Sounds ---
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          try {
+            if (!('indexedDB' in window)) return reject(new Error('No IDB'));
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(DB_STORE)) {
+                db.createObjectStore(DB_STORE);
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+
+      async function saveCustomAudio(key, arrayBuffer, fileName) {
+        try {
+          const db = await openDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            tx.objectStore(DB_STORE).put({ data: arrayBuffer, name: fileName }, key);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (e) {
+          // Ignore storage error gracefully
+        }
+      }
+
+      async function deleteCustomAudio(key) {
+        customBuffers[key] = null;
+        customNames[key] = '';
+        updateCustomFileUI(key);
+        try {
+          const db = await openDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            tx.objectStore(DB_STORE).delete(key);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (e) {}
+      }
+
+      async function loadAllCustomAudio() {
+        try {
+          const db = await openDB();
+          for (const key of ['tap', 'warn', 'end']) {
+            const record = await new Promise((resolve) => {
+              const tx = db.transaction(DB_STORE, 'readonly');
+              const req = tx.objectStore(DB_STORE).get(key);
+              req.onsuccess = () => resolve(req.result || null);
+              req.onerror = () => resolve(null);
+            });
+            if (record && record.data) {
+              customNames[key] = record.name || 'صوت مخصص';
+              customBuffers[key] = record.data; // Store raw ArrayBuffer until decoded
+              updateCustomFileUI(key);
+            }
+          }
+        } catch (e) {}
+      }
+
+      function updateCustomFileUI(key) {
+        const cap = key.charAt(0).toUpperCase() + key.slice(1);
+        const nameEl = document.getElementById(key + 'FileName');
+        const clearBtn = document.getElementById('clear' + cap + 'File');
+        if (customNames[key]) {
+          nameEl.textContent = '🎵 ' + customNames[key];
+          clearBtn.classList.add('visible');
+        } else {
+          nameEl.textContent = '📁 رفع صوت من جهازك';
+          clearBtn.classList.remove('visible');
+        }
+      }
+
+      // --- Web Audio Engine ---
+      function ensureAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          audioCtx = new Ctx();
+          compressor = audioCtx.createDynamicsCompressor();
+          compressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
+          compressor.knee.setValueAtTime(12, audioCtx.currentTime);
+          compressor.ratio.setValueAtTime(10, audioCtx.currentTime);
+          compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+          compressor.release.setValueAtTime(0.15, audioCtx.currentTime);
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(settings.volume / 100, audioCtx.currentTime);
+
+          compressor.connect(masterGain);
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        if (masterGain) {
+          masterGain.gain.setValueAtTime(settings.volume / 100, audioCtx.currentTime);
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, startOffset, duration, type = 'sine', gainVal = 0.7, freqEnd = null) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime + startOffset;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (freqEnd !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        }
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(gainVal, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(g);
+        g.connect(compressor);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      async function playCustomIfAvailable(key) {
+        const raw = customBuffers[key];
+        if (!raw) return false;
+        const ctx = ensureAudio();
+        if (!ctx) return false;
+        try {
+          let decoded = raw;
+          if (raw instanceof ArrayBuffer) {
+            decoded = await ctx.decodeAudioData(raw.slice(0));
+            customBuffers[key] = decoded;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = decoded;
+          src.connect(compressor);
+          src.start(0);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      async function playSound(eventType) {
+        if (settings.volume <= 0) return;
+        ensureAudio();
+
+        if (await playCustomIfAvailable(eventType)) return;
+
+        if (eventType === 'tap') {
+          const s = settings.tapSound;
+          if (s === 'mute') return;
+          if (s === 'soft_click') {
+            playTone(680, 0, 0.055, 'sine', 0.45, 320);
+          } else if (s === 'wood_knock') {
+            playTone(420, 0, 0.06, 'triangle', 0.65, 180);
+          } else if (s === 'mech_switch') {
+            playTone(1200, 0, 0.025, 'square', 0.35, 500);
+            playTone(800, 0.028, 0.025, 'triangle', 0.3, 400);
+          } else if (s === 'blip') {
+            playTone(900, 0, 0.07, 'sine', 0.45, 1150);
+          }
+          return;
+        }
+
+        if (eventType === 'warn') {
+          const s = settings.warnSound;
+          if (s === 'double_beep') {
+            playTone(880, 0, 0.13, 'triangle', 0.8);
+            playTone(1046, 0.16, 0.15, 'triangle', 0.85);
+          } else if (s === 'ring_bell') {
+            playTone(1318, 0, 0.35, 'sine', 0.75);
+            playTone(2636, 0, 0.2, 'sine', 0.35);
+          } else if (s === 'radar') {
+            playTone(1100, 0, 0.25, 'sine', 0.8, 1100);
+            playTone(1100, 0.28, 0.12, 'sine', 0.45, 1100);
+          } else if (s === 'soft_chime') {
+            playTone(660, 0, 0.18, 'sine', 0.65);
+            playTone(990, 0.12, 0.25, 'sine', 0.7);
+          } else if (s === 'clock_tick') {
+            playTone(1500, 0, 0.04, 'square', 0.7, 700);
+            playTone(1200, 0.14, 0.04, 'square', 0.7, 600);
+          }
+          return;
+        }
+
+        if (eventType === 'end') {
+          const s = settings.endSound;
+          if (s === 'stadium_buzzer') {
+            playTone(220, 0, 0.65, 'sawtooth', 0.9);
+            playTone(224, 0, 0.65, 'square', 0.7);
+            playTone(440, 0, 0.65, 'sawtooth', 0.55);
+          } else if (s === 'referee_whistle') {
+            playTone(2800, 0, 0.25, 'sine', 0.9, 2950);
+            playTone(2950, 0.26, 0.35, 'sine', 0.95, 2700);
+            playTone(1400, 0, 0.6, 'triangle', 0.35);
+          } else if (s === 'boxing_bell') {
+            playTone(820, 0, 0.75, 'triangle', 0.95);
+            playTone(1640, 0, 0.55, 'sine', 0.7);
+            playTone(2460, 0, 0.35, 'sine', 0.45);
+          } else if (s === 'loud_alarm') {
+            playTone(1200, 0, 0.18, 'square', 0.85, 850);
+            playTone(1200, 0.22, 0.18, 'square', 0.85, 850);
+            playTone(1200, 0.44, 0.25, 'square', 0.9, 750);
+          } else if (s === 'quiz_end') {
+            playTone(523, 0, 0.16, 'sawtooth', 0.8);
+            playTone(392, 0.18, 0.16, 'sawtooth', 0.85);
+            playTone(261, 0.36, 0.42, 'sawtooth', 0.95);
+          }
+        }
+      }
+
+      // --- Visual Flash & Vibration ---
+      function triggerFeedback(type) {
+        if (!settings.flashEnabled) return;
+        flashOverlay.className = '';
+        void flashOverlay.offsetWidth;
+        flashOverlay.classList.add('flash-' + type);
+        setTimeout(() => {
+          flashOverlay.className = '';
+        }, type === 'end' ? 420 : 200);
+
+        if ('vibrate' in navigator) {
+          try {
+            if (type === 'tap') navigator.vibrate(25);
+            else if (type === 'warn') navigator.vibrate([80, 60, 80]);
+            else if (type === 'end') navigator.vibrate([220, 80, 260]);
+          } catch (e) {}
+        }
+      }
+
+      // --- Screen Wake Lock ---
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) return;
+        try {
+          if (wakeLock) return;
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+          });
+        } catch (e) {}
+      }
+
+      async function releaseWakeLock() {
+        if (wakeLock) {
+          try { await wakeLock.release(); } catch (e) {}
+          wakeLock = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && status === 'running') {
+          requestWakeLock();
+        }
+      });
+
+      // --- Responsive Font Sizing (Zero Horizontal Overflow) ---
+      function updateTimerFontSize() {
+        const digits = String(remaining).length;
+        const scaleFactor = settings.fontScale / 100;
+        const vw = Math.min(window.innerWidth, 900);
+        const vh = window.innerHeight;
+        // Fit comfortably for 2 or 3+ digits without ever overflowing
+        const digitDivisor = digits <= 2 ? 1.55 : (digits === 3 ? 2.25 : 2.9);
+        const maxByWidth = (vw * 0.88) / digitDivisor;
+        const maxByHeight = vh * 0.48;
+        const base = Math.min(maxByWidth, maxByHeight);
+        const finalPx = Math.max(48, Math.min(base * scaleFactor, (vw * 0.92) / (digits * 0.62)));
+        timerDisplay.style.fontSize = Math.round(finalPx) + 'px';
+      }
+
+      window.addEventListener('resize', updateTimerFontSize);
+
+      // --- Render UI ---
+      function renderDisplay() {
+        const formatted = remaining < 10 ? '0' + remaining : String(remaining);
+        timerDisplay.textContent = formatted;
+        updateTimerFontSize();
+
+        timerDisplay.classList.remove('state-warn', 'state-end');
+        if (status === 'running' && remaining <= 5 && remaining > 1 && settings.duration > 5) {
+          timerDisplay.classList.add('state-warn');
+        } else if (status === 'finished' || (status === 'running' && remaining <= 1)) {
+          timerDisplay.classList.add('state-end');
+        }
+
+        if (status === 'idle') {
+          statusPill.textContent = 'جاهز';
+          hintText.textContent = 'اضغط في أي مكان للبدء';
+          pauseBtn.textContent = '⏸️';
+        } else if (status === 'running') {
+          statusPill.textContent = 'قيد التشغيل';
+          hintText.textContent = 'اضغط أي مكان لإعادة العد';
+          pauseBtn.textContent = '⏸️';
+        } else if (status === 'paused') {
+          statusPill.textContent = 'متوقف مؤقتاً';
+          hintText.textContent = 'اضغط ◀ للاستئناف أو الشاشة لإعادة العد';
+          pauseBtn.textContent = '▶️';
+        } else if (status === 'finished') {
+          statusPill.textContent = 'انتهى الوقت';
+          hintText.textContent = 'اضغط في أي مكان لإعادة العد';
+          pauseBtn.textContent = '⏸️';
+        }
+      }
+
+      function applyTheme() {
+        document.documentElement.style.setProperty('--bg-color', settings.bgColor);
+        document.documentElement.style.setProperty('--text-color', settings.fgColor);
+        if (metaThemeColor) metaThemeColor.setAttribute('content', settings.bgColor);
+      }
+
+      // --- Timer Logic ---
+      function clearTicker() {
+        if (intervalId !== null) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+      }
+
+      function startOrRestart(fromTap = true) {
+        const now = Date.now();
+        if (fromTap && now - lastTapTime < 150) return; // 150ms double-tap guard
+        lastTapTime = now;
+
+        ensureAudio();
+        clearTicker();
+        remaining = settings.duration;
+        status = 'running';
+        requestWakeLock();
+
+        if (fromTap) {
+          playSound('tap');
+          triggerFeedback('tap');
+        }
+
+        renderDisplay();
+
+        intervalId = setInterval(() => {
+          if (status !== 'running') return;
+          remaining -= 1;
+
+          if (remaining === 5 && settings.duration > 5) {
+            playSound('warn');
+            triggerFeedback('warn');
+          } else if (remaining === 1) {
+            playSound('end');
+            triggerFeedback('end');
+          } else if (remaining <= 0) {
+            remaining = 0;
+            status = 'finished';
+            clearTicker();
+          }
+
+          renderDisplay();
+        }, 1000);
+      }
+
+      function togglePause() {
+        ensureAudio();
+        if (status === 'running') {
+          status = 'paused';
+          clearTicker();
+          releaseWakeLock();
+          renderDisplay();
+        } else if (status === 'paused') {
+          status = 'running';
+          requestWakeLock();
+          renderDisplay();
+          intervalId = setInterval(() => {
+            if (status !== 'running') return;
+            remaining -= 1;
+            if (remaining === 5 && settings.duration > 5) {
+              playSound('warn');
+              triggerFeedback('warn');
+            } else if (remaining === 1) {
+              playSound('end');
+              triggerFeedback('end');
+            } else if (remaining <= 0) {
+              remaining = 0;
+              status = 'finished';
+              clearTicker();
+            }
+            renderDisplay();
+          }, 1000);
+        }
+      }
+
+      // --- Stage Interaction ---
+      stage.addEventListener('pointerdown', (e) => {
+        if (settingsModal.classList.contains('open')) return;
+        if (e.target.closest('.top-controls')) return;
+        startOrRestart(true);
+      });
+
+      stage.addEventListener('keydown', (e) => {
+        if (settingsModal.classList.contains('open')) return;
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          startOrRestart(true);
+        }
+      });
+
+      pauseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+      });
+
+      // --- Settings Modal ---
+      function syncSettingsUI() {
+        document.querySelectorAll('#timePresets .chip-btn').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.sec) === settings.duration);
+        });
+        customSecInput.value = '';
+        fontScaleRange.value = settings.fontScale;
+        fontScaleVal.textContent = settings.fontScale + '%';
+        document.querySelectorAll('.size-presets .chip-btn').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.scale) === settings.fontScale);
+        });
+        volumeRange.value = settings.volume;
+        volumeVal.textContent = settings.volume + '%';
+        tapSoundSelect.value = settings.tapSound;
+        warnSoundSelect.value = settings.warnSound;
+        endSoundSelect.value = settings.endSound;
+        bgColorInput.value = settings.bgColor;
+        fgColorInput.value = settings.fgColor;
+        flashToggle.checked = settings.flashEnabled;
+      }
+
+      function openSettings() {
+        if (status === 'running') togglePause();
+        syncSettingsUI();
+        settingsModal.classList.add('open');
+        closeSettingsBtn.focus();
+      }
+
+      function closeSettings() {
+        settingsModal.classList.remove('open');
+        settingsBtn.focus();
+      }
+
+      settingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSettings();
+      });
+
+      closeSettingsBtn.addEventListener('click', closeSettings);
+
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) closeSettings();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && settingsModal.classList.contains('open')) {
+          closeSettings();
+        }
+      });
+
+      // Duration controls
+      document.querySelectorAll('#timePresets .chip-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings.duration = Number(btn.dataset.sec);
+          saveSettings();
+          clearTicker();
+          remaining = settings.duration;
+          status = 'idle';
+          syncSettingsUI();
+          renderDisplay();
+        });
+      });
+
+      applyCustomSecBtn.addEventListener('click', () => {
+        const clean = normalizeDigits(customSecInput.value);
+        const val = parseInt(clean, 10);
+        if (!isNaN(val) && val >= 2 && val <= 999) {
+          settings.duration = val;
+          saveSettings();
+          clearTicker();
+          remaining = settings.duration;
+          status = 'idle';
+          syncSettingsUI();
+          renderDisplay();
+        } else {
+          customSecInput.value = '';
+          customSecInput.placeholder = 'أدخل رقم بين 2 و 999';
+        }
+      });
+
+      // Font scale controls
+      fontScaleRange.addEventListener('input', () => {
+        settings.fontScale = Number(fontScaleRange.value);
+        fontScaleVal.textContent = settings.fontScale + '%';
+        saveSettings();
+        updateTimerFontSize();
+      });
+
+      document.querySelectorAll('.size-presets .chip-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings.fontScale = Number(btn.dataset.scale);
+          saveSettings();
+          syncSettingsUI();
+          updateTimerFontSize();
+        });
+      });
+
+      // Sound controls
+      volumeRange.addEventListener('input', () => {
+        settings.volume = Number(volumeRange.value);
+        volumeVal.textContent = settings.volume + '%';
+        saveSettings();
+        ensureAudio();
+      });
+
+      tapSoundSelect.addEventListener('change', () => {
+        settings.tapSound = tapSoundSelect.value;
+        saveSettings();
+      });
+      warnSoundSelect.addEventListener('change', () => {
+        settings.warnSound = warnSoundSelect.value;
+        saveSettings();
+      });
+      endSoundSelect.addEventListener('change', () => {
+        settings.endSound = endSoundSelect.value;
+        saveSettings();
+      });
+
+      document.querySelectorAll('[data-test]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ensureAudio();
+          playSound(btn.dataset.test);
+        });
+      });
+
+      // Custom file uploads
+      ['tap', 'warn', 'end'].forEach((key) => {
+        const cap = key.charAt(0).toUpperCase() + key.slice(1);
+        const input = document.getElementById(key + 'FileInput');
+        const clearBtn = document.getElementById('clear' + cap + 'File');
+
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          try {
+            const buf = await file.arrayBuffer();
+            customBuffers[key] = buf;
+            customNames[key] = file.name;
+            updateCustomFileUI(key);
+            await saveCustomAudio(key, buf, file.name);
+            ensureAudio();
+            playSound(key);
+          } catch (e) {}
+          input.value = '';
+        });
+
+        clearBtn.addEventListener('click', () => {
+          deleteCustomAudio(key);
+        });
+      });
+
+      // Themes & Colors
+      document.querySelectorAll('#themePresets .theme-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings.bgColor = btn.dataset.bg;
+          settings.fgColor = btn.dataset.fg;
+          saveSettings();
+          applyTheme();
+          syncSettingsUI();
+        });
+      });
+
+      bgColorInput.addEventListener('input', () => {
+        settings.bgColor = bgColorInput.value;
+        saveSettings();
+        applyTheme();
+      });
+
+      fgColorInput.addEventListener('input', () => {
+        settings.fgColor = fgColorInput.value;
+        saveSettings();
+        applyTheme();
+      });
+
+      flashToggle.addEventListener('change', () => {
+        settings.flashEnabled = flashToggle.checked;
+        saveSettings();
+      });
+
+      resetDefaultsBtn.addEventListener('click', async () => {
+        settings = { ...DEFAULTS };
+        saveSettings();
+        await Promise.all(['tap', 'warn', 'end'].map((k) => deleteCustomAudio(k)));
+        clearTicker();
+        remaining = settings.duration;
+        status = 'idle';
+        applyTheme();
+        syncSettingsUI();
+        renderDisplay();
+      });
+
+      // Init
+      applyTheme();
+      syncSettingsUI();
+      renderDisplay();
+      loadAllCustomAudio();
+
+      // Register Service Worker
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
