@@ -671,7 +671,7 @@
               <label class="upload-label" for="tapFileInput">
                 <span id="tapFileName">📁 رفع صوت من جهازك</span>
               </label>
-              <input type="file" id="tapFileInput" class="upload-input" accept="audio/*" />
+              <input type="file" id="tapFileInput" class="upload-input" />
               <button type="button" class="clear-file-btn" id="clearTapFile" aria-label="حذف الصوت المخصص للضغط">✕</button>
             </div>
           </div>
@@ -693,7 +693,7 @@
               <label class="upload-label" for="warnFileInput">
                 <span id="warnFileName">📁 رفع صوت من جهازك</span>
               </label>
-              <input type="file" id="warnFileInput" class="upload-input" accept="audio/*" />
+              <input type="file" id="warnFileInput" class="upload-input" />
               <button type="button" class="clear-file-btn" id="clearWarnFile" aria-label="حذف الصوت المخصص للثانية 5">✕</button>
             </div>
           </div>
@@ -715,7 +715,7 @@
               <label class="upload-label" for="endFileInput">
                 <span id="endFileName">📁 رفع صوت من جهازك</span>
               </label>
-              <input type="file" id="endFileInput" class="upload-input" accept="audio/*" />
+              <input type="file" id="endFileInput" class="upload-input" />
               <button type="button" class="clear-file-btn" id="clearEndFile" aria-label="حذف الصوت المخصص للثانية 1">✕</button>
             </div>
           </div>
@@ -1393,13 +1393,20 @@
           if (!file) return;
           try {
             const buf = await file.arrayBuffer();
-            customBuffers[key] = buf;
+            const ctx = ensureAudio();
+            if (ctx) {
+              const decoded = await ctx.decodeAudioData(buf.slice(0));
+              customBuffers[key] = decoded;
+            } else {
+              customBuffers[key] = buf;
+            }
             customNames[key] = file.name;
             updateCustomFileUI(key);
             await saveCustomAudio(key, buf, file.name);
-            ensureAudio();
             playSound(key);
-          } catch (e) {}
+          } catch (e) {
+            alert('تعذّر تشغيل هذا الملف. يرجى اختيار ملف صوتي صالح (WAV أو MP3 أو M4A).');
+          }
           input.value = '';
         });
 
