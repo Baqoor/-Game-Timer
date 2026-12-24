@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>عداد اللعب — باقر الدرازي</title>
 
   <!-- PWA & Mobile Metadata -->
@@ -549,6 +549,27 @@
       display: inline-flex;
     }
 
+    .pack-status {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #86efac;
+    }
+    .pack-status.error {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    .upload-label.active-custom {
+      border-style: solid;
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      color: #e0f2fe;
+    }
+
     .ios-note {
       font-size: 12px;
       line-height: 1.5;
@@ -646,6 +667,7 @@
         <!-- Sounds -->
         <section class="section-card">
           <h3 class="section-title">الأصوات والتنبيهات</h3>
+          <div class="pack-status" id="soundPackStatus">جاري فحص حزمة الأصوات...</div>
           <div class="ios-note">ملاحظة لمستخدمي الآيفون: تأكد من إيقاف زر الصامت الجانبي لسماع أصوات التنبيه بوضوح.</div>
 
           <div class="range-wrap">
@@ -817,6 +839,7 @@
         tapSound: 'pro_start',
         warnSound: 'pro_warning',
         endSound: 'pro_time_up',
+        useCustom: { tap: false, warn: false, end: false },
         flashEnabled: true
       };
 
@@ -834,6 +857,7 @@
       let compressor = null;
       const customBuffers = { tap: null, warn: null, end: null };
       const builtinBufferCache = {};
+      let activeBufferSource = null;
       const customNames = { tap: '', warn: '', end: '' };
 
       // Elements
@@ -868,7 +892,11 @@
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return { ...DEFAULTS };
           const parsed = JSON.parse(raw);
-          return { ...DEFAULTS, ...parsed };
+          return {
+            ...DEFAULTS,
+            ...parsed,
+            useCustom: { ...DEFAULTS.useCustom, ...(parsed.useCustom || {}) }
+          };
         } catch (e) {
           return { ...DEFAULTS };
         }
@@ -927,6 +955,8 @@
       async function deleteCustomAudio(key) {
         customBuffers[key] = null;
         customNames[key] = '';
+        if (settings.useCustom) settings.useCustom[key] = false;
+        saveSettings();
         updateCustomFileUI(key);
         try {
           const db = await openDB();
@@ -961,13 +991,17 @@
       function updateCustomFileUI(key) {
         const cap = key.charAt(0).toUpperCase() + key.slice(1);
         const nameEl = document.getElementById(key + 'FileName');
+        const labelEl = nameEl ? nameEl.closest('.upload-label') : null;
         const clearBtn = document.getElementById('clear' + cap + 'File');
+        const isActive = Boolean(customNames[key] && settings.useCustom && settings.useCustom[key]);
         if (customNames[key]) {
-          nameEl.textContent = '🎵 ' + customNames[key];
+          nameEl.textContent = (isActive ? '✅ مفعّل: ' : '🎵 محفوظ (غير مفعّل): ') + customNames[key];
           clearBtn.classList.add('visible');
+          if (labelEl) labelEl.classList.toggle('active-custom', isActive);
         } else {
           nameEl.textContent = '📁 رفع صوت من جهازك';
           clearBtn.classList.remove('visible');
+          if (labelEl) labelEl.classList.remove('active-custom');
         }
       }
 
@@ -1019,7 +1053,28 @@
         osc.stop(now + duration + 0.02);
       }
 
+      function decodeAudioDataSafe(ctx, arrayBuffer) {
+        return new Promise((resolve, reject) => {
+          try {
+            const ret = ctx.decodeAudioData(arrayBuffer, resolve, reject);
+            if (ret && typeof ret.then === 'function') {
+              ret.then(resolve, reject);
+            }
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function stopActiveBufferSource() {
+        if (activeBufferSource) {
+          try { activeBufferSource.stop(); } catch (e) {}
+          activeBufferSource = null;
+        }
+      }
+
       async function playCustomIfAvailable(key) {
+        if (!settings.useCustom || !settings.useCustom[key]) return false;
         const raw = customBuffers[key];
         if (!raw) return false;
         const ctx = ensureAudio();
@@ -1027,12 +1082,15 @@
         try {
           let decoded = raw;
           if (raw instanceof ArrayBuffer) {
-            decoded = await ctx.decodeAudioData(raw.slice(0));
+            decoded = await decodeAudioDataSafe(ctx, raw.slice(0));
             customBuffers[key] = decoded;
           }
+          stopActiveBufferSource();
           const src = ctx.createBufferSource();
           src.buffer = decoded;
           src.connect(compressor);
+          activeBufferSource = src;
+          src.onended = () => { if (activeBufferSource === src) activeBufferSource = null; };
           src.start(0);
           return true;
         } catch (e) {
@@ -1059,12 +1117,15 @@
           let decoded = builtinBufferCache[soundId];
           if (!decoded) {
             const ab = base64ToArrayBuffer(pack[soundId]);
-            decoded = await ctx.decodeAudioData(ab);
+            decoded = await decodeAudioDataSafe(ctx, ab);
             builtinBufferCache[soundId] = decoded;
           }
+          stopActiveBufferSource();
           const src = ctx.createBufferSource();
           src.buffer = decoded;
           src.connect(compressor);
+          activeBufferSource = src;
+          src.onended = () => { if (activeBufferSource === src) activeBufferSource = null; };
           src.start(0);
           return true;
         } catch (e) {
@@ -1450,15 +1511,27 @@
 
       tapSoundSelect.addEventListener('change', () => {
         settings.tapSound = tapSoundSelect.value;
+        settings.useCustom.tap = false;
         saveSettings();
+        updateCustomFileUI('tap');
+        ensureAudio();
+        playSound('tap');
       });
       warnSoundSelect.addEventListener('change', () => {
         settings.warnSound = warnSoundSelect.value;
+        settings.useCustom.warn = false;
         saveSettings();
+        updateCustomFileUI('warn');
+        ensureAudio();
+        playSound('warn');
       });
       endSoundSelect.addEventListener('change', () => {
         settings.endSound = endSoundSelect.value;
+        settings.useCustom.end = false;
         saveSettings();
+        updateCustomFileUI('end');
+        ensureAudio();
+        playSound('end');
       });
 
       document.querySelectorAll('[data-test]').forEach((btn) => {
@@ -1481,12 +1554,14 @@
             const buf = await file.arrayBuffer();
             const ctx = ensureAudio();
             if (ctx) {
-              const decoded = await ctx.decodeAudioData(buf.slice(0));
+              const decoded = await decodeAudioDataSafe(ctx, buf.slice(0));
               customBuffers[key] = decoded;
             } else {
               customBuffers[key] = buf;
             }
             customNames[key] = file.name;
+            settings.useCustom[key] = true;
+            saveSettings();
             updateCustomFileUI(key);
             await saveCustomAudio(key, buf, file.name);
             playSound(key);
@@ -1530,7 +1605,7 @@
       });
 
       resetDefaultsBtn.addEventListener('click', async () => {
-        settings = { ...DEFAULTS };
+        settings = { ...DEFAULTS, useCustom: { ...DEFAULTS.useCustom } };
         saveSettings();
         await Promise.all(['tap', 'warn', 'end'].map((k) => deleteCustomAudio(k)));
         clearTicker();
@@ -1541,10 +1616,25 @@
         renderDisplay();
       });
 
+      function updateSoundPackStatus() {
+        const el = document.getElementById('soundPackStatus');
+        if (!el) return;
+        const pack = window.BUILTIN_MP3_SOUNDS;
+        const count = pack ? Object.keys(pack).length : 0;
+        if (count >= 33) {
+          el.textContent = '✅ حزمة الأصوات الاحترافية جاهزة (' + count + ' صوت MP3 مدمج)';
+          el.classList.remove('error');
+        } else {
+          el.textContent = '⚠️ ملف sounds.js غير محمّل — تأكد من رفعه بنفس الاسم على GitHub';
+          el.classList.add('error');
+        }
+      }
+
       // Init
       applyTheme();
       syncSettingsUI();
       renderDisplay();
+      updateSoundPackStatus();
       loadAllCustomAudio();
 
       // Register Service Worker
