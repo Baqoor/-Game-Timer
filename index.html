@@ -614,6 +614,7 @@
 </head>
 <body>
   <div id="flashOverlay" aria-hidden="true"></div>
+  <video id="noSleepVideo" playsinline webkit-playsinline muted loop preload="auto" aria-hidden="true" style="position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;bottom:0;left:0;z-index:-1;"></video>
 
   <header class="top-bar">
     <div class="status-pill" id="statusPill" aria-live="polite">جاهز</div>
@@ -677,6 +678,7 @@
         <section class="section-card">
           <h3 class="section-title">الأصوات والتنبيهات</h3>
           <div class="pack-status" id="soundPackStatus">جاري فحص حزمة الأصوات...</div>
+          <div class="pack-status" id="wakeLockStatus">☀️ منع إطفاء الشاشة: جاهز (يُفعّل تلقائياً مع أول لمسة)</div>
           <div class="ios-note">ملاحظة لمستخدمي الآيفون: تأكد من إيقاف زر الصامت الجانبي لسماع أصوات التنبيه بوضوح.</div>
 
           <div class="range-wrap">
@@ -860,14 +862,22 @@
       let lastTapTime = 0;
       let wakeLock = null;
 
-      // Audio
+      // Audio & Keep-Awake
       let audioCtx = null;
       let masterGain = null;
       let compressor = null;
-      const customBuffers = { tap: null, warn: null, end: null };
+      let audioNeedsRecovery = false;
+      const customRawBuffers = { tap: null, warn: null, end: null };
+      const customDecodedBuffers = { tap: null, warn: null, end: null };
       const builtinBufferCache = {};
       let activeBufferSource = null;
+      const fallbackAudioEl = new Audio();
+      fallbackAudioEl.preload = 'auto';
       const customNames = { tap: '', warn: '', end: '' };
+      const noSleepVideo = document.getElementById('noSleepVideo');
+      let noSleepActive = false;
+      let keepAwakeWanted = true;
+      const NOSLEEP_MP4_DATA_URI = 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAKMbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAJxAAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAhh0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAJxAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAG0bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAD6AAAJxBVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABX21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAR9zdGJsAAAAg3N0c2QAAAAAAAAAAQAAAHNhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAHWF2Y0MBQsAK/+EABmdCwAr7yAEABGjOOIAAAAAYc3R0cwAAAAAAAAABAAAACgAAA+gAAAA4c3RzcwAAAAAAAAAKAAAAAQAAAAIAAAADAAAABAAAAAUAAAAGAAAABwAAAAgAAAAJAAAACgAAABxzdHNjAAAAAAAAAAEAAAABAAAACgAAAAEAAAAUc3RzegAAAAAAAAGKAAAACgAAABRzdGNvAAAAAAAAAAEAAAK0AAAPbG1kYXQAAAGGZYiECGgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAAAABhmWIhAhoEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAAAYZliIQIaBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAGGZYiECGgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAAAABhmWIhAhoEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAAAYZliIQIaBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAGGZYiECGgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAAAABhmWIhAhoEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAAAYZliIQIaBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAGGZYiECGgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 
       // Elements
       const stage = document.getElementById('stage');
@@ -962,7 +972,8 @@
       }
 
       async function deleteCustomAudio(key) {
-        customBuffers[key] = null;
+        customRawBuffers[key] = null;
+        customDecodedBuffers[key] = null;
         customNames[key] = '';
         if (settings.useCustom) settings.useCustom[key] = false;
         saveSettings();
@@ -990,7 +1001,8 @@
             });
             if (record && record.data) {
               customNames[key] = record.name || 'صوت مخصص';
-              customBuffers[key] = record.data; // Store raw ArrayBuffer until decoded
+              customRawBuffers[key] = record.data;
+              customDecodedBuffers[key] = null;
               updateCustomFileUI(key);
             }
           }
@@ -1014,32 +1026,121 @@
         }
       }
 
-      // --- Web Audio Engine ---
-      function ensureAudio() {
-        if (!audioCtx) {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return null;
-          audioCtx = new Ctx();
-          compressor = audioCtx.createDynamicsCompressor();
-          compressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
-          compressor.knee.setValueAtTime(12, audioCtx.currentTime);
-          compressor.ratio.setValueAtTime(10, audioCtx.currentTime);
-          compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
-          compressor.release.setValueAtTime(0.15, audioCtx.currentTime);
+      // --- Web Audio Engine (iOS App-Switch Recovery + AudioSession + HTML5 Fallback) ---
+      function configureAudioSession() {
+        try {
+          if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+            navigator.audioSession.type = 'playback';
+          }
+        } catch (e) {}
+      }
 
-          masterGain = audioCtx.createGain();
-          masterGain.gain.setValueAtTime(settings.volume / 100, audioCtx.currentTime);
-
-          compressor.connect(masterGain);
-          masterGain.connect(audioCtx.destination);
+      function clearDecodedAudioCaches() {
+        for (const k of Object.keys(builtinBufferCache)) {
+          delete builtinBufferCache[k];
         }
-        if (audioCtx.state === 'suspended') {
-          audioCtx.resume().catch(() => {});
+        customDecodedBuffers.tap = null;
+        customDecodedBuffers.warn = null;
+        customDecodedBuffers.end = null;
+      }
+
+      function createFreshAudioContext() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (audioCtx) {
+          try { audioCtx.onstatechange = null; } catch (e) {}
+          try { if (audioCtx.state !== 'closed') audioCtx.close().catch(() => {}); } catch (e) {}
+        }
+        clearDecodedAudioCaches();
+        activeBufferSource = null;
+
+        audioCtx = new Ctx();
+        compressor = audioCtx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
+        compressor.knee.setValueAtTime(12, audioCtx.currentTime);
+        compressor.ratio.setValueAtTime(10, audioCtx.currentTime);
+        compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+        compressor.release.setValueAtTime(0.15, audioCtx.currentTime);
+
+        masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(settings.volume / 100, audioCtx.currentTime);
+
+        compressor.connect(masterGain);
+        masterGain.connect(audioCtx.destination);
+
+        audioCtx.onstatechange = () => {
+          if (audioCtx && (audioCtx.state === 'interrupted' || audioCtx.state === 'suspended')) {
+            audioNeedsRecovery = true;
+          }
+        };
+        return audioCtx;
+      }
+
+      function playSilentUnlockPulse(ctx) {
+        try {
+          const buf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch (e) {}
+      }
+
+      function ensureAudio(fromUserGesture = false) {
+        configureAudioSession();
+
+        // If returning from another app on iOS, an interrupted/suspended AudioContext can become a zombie.
+        // Recreating it synchronously inside a user gesture guarantees a clean 'running' iOS audio session.
+        if (!audioCtx || audioCtx.state === 'closed') {
+          createFreshAudioContext();
+        } else if (fromUserGesture && audioNeedsRecovery && audioCtx.state !== 'running') {
+          createFreshAudioContext();
+        }
+
+        if (!audioCtx) return null;
+
+        if (audioCtx.state !== 'running') {
+          try { audioCtx.resume().catch(() => {}); } catch (e) {}
+        }
+        if (fromUserGesture) {
+          playSilentUnlockPulse(audioCtx);
+          audioNeedsRecovery = false;
         }
         if (masterGain) {
-          masterGain.gain.setValueAtTime(settings.volume / 100, audioCtx.currentTime);
+          try {
+            masterGain.gain.setValueAtTime(settings.volume / 100, audioCtx.currentTime);
+          } catch (e) {}
         }
         return audioCtx;
+      }
+
+      async function ensureAudioReady(fromUserGesture = false) {
+        let ctx = ensureAudio(fromUserGesture);
+        if (!ctx) return null;
+
+        if (ctx.state !== 'running') {
+          try {
+            await Promise.race([
+              ctx.resume(),
+              new Promise((r) => setTimeout(r, 220))
+            ]);
+          } catch (e) {}
+        }
+
+        // Second-chance recovery: if iOS left the old context stuck in 'interrupted' or 'suspended'
+        if (ctx.state !== 'running' && fromUserGesture) {
+          ctx = createFreshAudioContext();
+          if (ctx) {
+            try {
+              await Promise.race([
+                ctx.resume(),
+                new Promise((r) => setTimeout(r, 220))
+              ]);
+            } catch (e) {}
+            playSilentUnlockPulse(ctx);
+          }
+        }
+        return ctx;
       }
 
       function playTone(freq, startOffset, duration, type = 'sine', gainVal = 0.7, freqEnd = null) {
@@ -1080,19 +1181,24 @@
           try { activeBufferSource.stop(); } catch (e) {}
           activeBufferSource = null;
         }
+        try {
+          if (!fallbackAudioEl.paused) {
+            fallbackAudioEl.pause();
+            fallbackAudioEl.currentTime = 0;
+          }
+        } catch (e) {}
       }
 
-      async function playCustomIfAvailable(key) {
+      async function playCustomIfAvailable(key, ctx) {
         if (!settings.useCustom || !settings.useCustom[key]) return false;
-        const raw = customBuffers[key];
+        const raw = customRawBuffers[key];
         if (!raw) return false;
-        const ctx = ensureAudio();
         if (!ctx) return false;
         try {
-          let decoded = raw;
-          if (raw instanceof ArrayBuffer) {
+          let decoded = customDecodedBuffers[key];
+          if (!decoded) {
             decoded = await decodeAudioDataSafe(ctx, raw.slice(0));
-            customBuffers[key] = decoded;
+            customDecodedBuffers[key] = decoded;
           }
           stopActiveBufferSource();
           const src = ctx.createBufferSource();
@@ -1117,43 +1223,54 @@
         return bytes.buffer;
       }
 
-      async function playBuiltinMp3IfAvailable(soundId) {
+      async function playBuiltinMp3IfAvailable(soundId, ctx) {
         const pack = window.BUILTIN_MP3_SOUNDS;
         if (!pack || !pack[soundId]) return false;
-        const ctx = ensureAudio();
-        if (!ctx) return false;
+
+        // If Web Audio is healthy & running, use Web Audio for zero-latency playback
+        if (ctx && ctx.state === 'running') {
+          try {
+            let decoded = builtinBufferCache[soundId];
+            if (!decoded) {
+              const ab = base64ToArrayBuffer(pack[soundId]);
+              decoded = await decodeAudioDataSafe(ctx, ab);
+              builtinBufferCache[soundId] = decoded;
+            }
+            stopActiveBufferSource();
+            const src = ctx.createBufferSource();
+            src.buffer = decoded;
+            src.connect(compressor);
+            activeBufferSource = src;
+            src.onended = () => { if (activeBufferSource === src) activeBufferSource = null; };
+            src.start(0);
+            return true;
+          } catch (e) {}
+        }
+
+        // Emergency HTML5 Audio fallback if Web Audio is still suspended after background switch
         try {
-          let decoded = builtinBufferCache[soundId];
-          if (!decoded) {
-            const ab = base64ToArrayBuffer(pack[soundId]);
-            decoded = await decodeAudioDataSafe(ctx, ab);
-            builtinBufferCache[soundId] = decoded;
-          }
           stopActiveBufferSource();
-          const src = ctx.createBufferSource();
-          src.buffer = decoded;
-          src.connect(compressor);
-          activeBufferSource = src;
-          src.onended = () => { if (activeBufferSource === src) activeBufferSource = null; };
-          src.start(0);
+          fallbackAudioEl.volume = Math.max(0, Math.min(1, settings.volume / 100));
+          fallbackAudioEl.src = 'data:audio/mp3;base64,' + pack[soundId];
+          await fallbackAudioEl.play();
           return true;
         } catch (e) {
           return false;
         }
       }
 
-      async function playSound(eventType) {
+      async function playSound(eventType, fromUserGesture = false) {
         if (settings.volume <= 0) return;
-        ensureAudio();
+        const ctx = await ensureAudioReady(fromUserGesture);
 
-        if (await playCustomIfAvailable(eventType)) return;
+        if (await playCustomIfAvailable(eventType, ctx)) return;
 
         const selectedId =
           eventType === 'tap' ? settings.tapSound :
           eventType === 'warn' ? settings.warnSound :
           settings.endSound;
 
-        if (await playBuiltinMp3IfAvailable(selectedId)) return;
+        if (await playBuiltinMp3IfAvailable(selectedId, ctx)) return;
 
         if (eventType === 'tap') {
           const s = settings.tapSound;
@@ -1237,30 +1354,134 @@
         }
       }
 
-      // --- Screen Wake Lock ---
-      async function requestWakeLock() {
-        if (!('wakeLock' in navigator)) return;
+      // --- Dual-Layer Screen Keep-Awake (Native Wake Lock + iOS NoSleep H.264 Video Fallback) ---
+      function updateWakeLockStatusUI() {
+        const el = document.getElementById('wakeLockStatus');
+        if (!el) return;
+        if (wakeLock && noSleepActive) {
+          el.textContent = '☀️ منع إطفاء الشاشة: مفعّل (حماية مزدوجة للآيفون)';
+          el.classList.remove('error');
+        } else if (wakeLock) {
+          el.textContent = '☀️ منع إطفاء الشاشة: مفعّل (Wake Lock)';
+          el.classList.remove('error');
+        } else if (noSleepActive) {
+          el.textContent = '☀️ منع إطفاء الشاشة: مفعّل (وضع الآيفون المستمر)';
+          el.classList.remove('error');
+        } else {
+          el.textContent = '☀️ منع إطفاء الشاشة: اضغط الشاشة لتفعيله';
+        }
+      }
+
+      function startNoSleepVideo() {
+        if (!noSleepVideo) return;
         try {
-          if (wakeLock) return;
-          wakeLock = await navigator.wakeLock.request('screen');
-          wakeLock.addEventListener('release', () => {
-            wakeLock = null;
-          });
+          if (!noSleepVideo.src) {
+            noSleepVideo.src = NOSLEEP_MP4_DATA_URI;
+          }
+          noSleepVideo.muted = true;
+          noSleepVideo.loop = true;
+          noSleepVideo.playsInline = true;
+          const p = noSleepVideo.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              noSleepActive = true;
+              updateWakeLockStatusUI();
+            }).catch(() => {});
+          } else {
+            noSleepActive = !noSleepVideo.paused;
+            updateWakeLockStatusUI();
+          }
         } catch (e) {}
       }
 
+      function stopNoSleepVideo() {
+        if (!noSleepVideo) return;
+        try {
+          noSleepVideo.pause();
+          noSleepActive = false;
+          updateWakeLockStatusUI();
+        } catch (e) {}
+      }
+
+      async function requestWakeLock(fromUserGesture = false) {
+        keepAwakeWanted = true;
+        if (fromUserGesture || !noSleepActive) {
+          startNoSleepVideo();
+        }
+        if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+          try {
+            if (!wakeLock) {
+              wakeLock = await navigator.wakeLock.request('screen');
+              wakeLock.addEventListener('release', () => {
+                wakeLock = null;
+                updateWakeLockStatusUI();
+              });
+            }
+          } catch (e) {}
+        }
+        updateWakeLockStatusUI();
+      }
+
       async function releaseWakeLock() {
+        // Keep awake while app is in foreground; only release when hidden
         if (wakeLock) {
           try { await wakeLock.release(); } catch (e) {}
           wakeLock = null;
         }
+        stopNoSleepVideo();
       }
 
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && status === 'running') {
-          requestWakeLock();
+      function handleReturnToForeground() {
+        if (document.visibilityState === 'visible') {
+          // Attempt immediate audio resume & keep-awake re-acquisition
+          ensureAudio(false);
+          if (keepAwakeWanted) {
+            requestWakeLock(false);
+          }
+        } else {
+          // App moved to background: mark audio for clean recovery on return
+          audioNeedsRecovery = true;
+          releaseWakeLock();
+        }
+      }
+
+      document.addEventListener('visibilitychange', handleReturnToForeground);
+      window.addEventListener('pageshow', () => {
+        audioNeedsRecovery = true;
+        handleReturnToForeground();
+      });
+      window.addEventListener('pagehide', () => {
+        audioNeedsRecovery = true;
+        releaseWakeLock();
+      });
+      window.addEventListener('focus', () => {
+        if (document.visibilityState === 'visible') {
+          ensureAudio(false);
+          if (keepAwakeWanted) requestWakeLock(false);
         }
       });
+
+      // Global gesture listener to guarantee instant Audio + Keep-Awake unlock/recovery on ANY tap
+      ['pointerdown', 'touchstart'].forEach((evt) => {
+        document.addEventListener(evt, () => {
+          ensureAudio(true);
+          if (keepAwakeWanted && (!wakeLock || !noSleepActive)) {
+            requestWakeLock(true);
+          }
+        }, { capture: true, passive: true });
+      });
+
+      // Periodic keep-awake heartbeat every 20s while visible
+      setInterval(() => {
+        if (document.visibilityState === 'visible' && keepAwakeWanted) {
+          if (!wakeLock && 'wakeLock' in navigator) {
+            requestWakeLock(false);
+          }
+          if (noSleepVideo && noSleepVideo.src && noSleepVideo.paused) {
+            startNoSleepVideo();
+          }
+        }
+      }, 20000);
 
       // --- Responsive Full-Screen Font Sizing (~3/4 Screen, Zero Horizontal Overflow) ---
       function updateTimerFontSize() {
@@ -1353,14 +1574,14 @@
         if (fromTap && now - lastTapTime < 150) return; // 150ms double-tap guard
         lastTapTime = now;
 
-        ensureAudio();
+        ensureAudio(fromTap);
         clearTicker();
         remaining = settings.duration;
         status = 'running';
-        requestWakeLock();
+        requestWakeLock(fromTap);
 
         if (fromTap) {
-          playSound('tap');
+          playSound('tap', true);
           triggerFeedback('tap');
         }
 
@@ -1391,7 +1612,6 @@
         if (status === 'running') {
           status = 'paused';
           clearTicker();
-          releaseWakeLock();
           renderDisplay();
         } else if (status === 'paused') {
           status = 'running';
@@ -1546,30 +1766,30 @@
         settings.useCustom.tap = false;
         saveSettings();
         updateCustomFileUI('tap');
-        ensureAudio();
-        playSound('tap');
+        ensureAudio(true);
+        playSound('tap', true);
       });
       warnSoundSelect.addEventListener('change', () => {
         settings.warnSound = warnSoundSelect.value;
         settings.useCustom.warn = false;
         saveSettings();
         updateCustomFileUI('warn');
-        ensureAudio();
-        playSound('warn');
+        ensureAudio(true);
+        playSound('warn', true);
       });
       endSoundSelect.addEventListener('change', () => {
         settings.endSound = endSoundSelect.value;
         settings.useCustom.end = false;
         saveSettings();
         updateCustomFileUI('end');
-        ensureAudio();
-        playSound('end');
+        ensureAudio(true);
+        playSound('end', true);
       });
 
       document.querySelectorAll('[data-test]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          ensureAudio();
-          playSound(btn.dataset.test);
+          ensureAudio(true);
+          playSound(btn.dataset.test, true);
         });
       });
 
@@ -1584,19 +1804,20 @@
           if (!file) return;
           try {
             const buf = await file.arrayBuffer();
-            const ctx = ensureAudio();
+            const ctx = await ensureAudioReady(true);
+            customRawBuffers[key] = buf;
             if (ctx) {
               const decoded = await decodeAudioDataSafe(ctx, buf.slice(0));
-              customBuffers[key] = decoded;
+              customDecodedBuffers[key] = decoded;
             } else {
-              customBuffers[key] = buf;
+              customDecodedBuffers[key] = null;
             }
             customNames[key] = file.name;
             settings.useCustom[key] = true;
             saveSettings();
             updateCustomFileUI(key);
             await saveCustomAudio(key, buf, file.name);
-            playSound(key);
+            playSound(key, true);
           } catch (e) {
             alert('تعذّر تشغيل هذا الملف. يرجى اختيار ملف صوتي صالح (WAV أو MP3 أو M4A).');
           }
@@ -1667,6 +1888,7 @@
       syncSettingsUI();
       renderDisplay();
       updateSoundPackStatus();
+      updateWakeLockStatusUI();
       loadAllCustomAudio();
 
       // Register Service Worker
