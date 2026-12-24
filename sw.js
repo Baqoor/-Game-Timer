@@ -1,7 +1,8 @@
-const CACHE_NAME = 'game-timer-v3';
+const CACHE_NAME = 'game-timer-v4';
 const ASSETS = [
   './',
   './index.html',
+  './sounds.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
