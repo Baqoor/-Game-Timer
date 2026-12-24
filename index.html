@@ -232,6 +232,117 @@
       z-index: 15;
     }
 
+
+    .score-btn {
+      height: 46px;
+      min-height: 46px;
+      padding: 0 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(234, 179, 8, 0.5);
+      background: linear-gradient(135deg, rgba(20, 92, 56, 0.92), rgba(7, 41, 24, 0.94));
+      color: #fef3c7;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.12s ease, background-color 0.2s ease;
+      white-space: nowrap;
+    }
+    .score-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Full-screen Okey Scoreboard Overlay */
+    #okeyOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: #072918;
+      display: none;
+      flex-direction: column;
+    }
+    #okeyOverlay.open {
+      display: flex;
+    }
+    .okey-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px;
+      background: linear-gradient(180deg, #1b0f0a 0%, #120a06 100%);
+      border-bottom: 1.5px solid rgba(234, 179, 8, 0.45);
+      flex-shrink: 0;
+    }
+    .okey-back-btn {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(2, 132, 199, 0.28);
+      color: #e0f2fe;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .okey-mini-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .okey-mini-timer {
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+      font-size: 15px;
+      font-weight: 900;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      min-width: 54px;
+      text-align: center;
+    }
+    .okey-mini-timer.warn {
+      background: rgba(249, 115, 22, 0.3);
+      color: #fed7aa;
+      border-color: rgba(249, 115, 22, 0.6);
+    }
+    .okey-mini-timer.end {
+      background: rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+      border-color: rgba(239, 68, 68, 0.7);
+    }
+    .okey-mini-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #okeyFrame {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #072918;
+    }
+
     /* Settings Modal */
     #settingsModal {
       position: fixed;
@@ -619,6 +730,7 @@
   <header class="top-bar">
     <div class="status-pill" id="statusPill" aria-live="polite">جاهز</div>
     <div class="top-controls">
+      <button type="button" class="score-btn" id="okeyBtn" aria-label="فتح حاسبة نتائج أوكي">📊 النتائج</button>
       <button type="button" class="icon-btn" id="pauseBtn" aria-label="إيقاف مؤقت أو استئناف">⏸️</button>
       <button type="button" class="icon-btn" id="settingsBtn" aria-label="فتح الإعدادات">⚙️</button>
     </div>
@@ -632,6 +744,19 @@
   </main>
 
   <footer class="dev-footer">تطوير: باقر الدرازي</footer>
+
+  <!-- Okey Scoreboard Full-Screen Overlay -->
+  <div id="okeyOverlay" role="region" aria-label="حاسبة نتائج أوكي">
+    <div class="okey-bar">
+      <button type="button" class="okey-back-btn" id="closeOkeyBtn" aria-label="العودة إلى العداد">⏱️ العداد</button>
+      <div class="okey-mini-controls">
+        <span class="okey-mini-timer" id="okeyMiniTimer" aria-live="off">30</span>
+        <button type="button" class="okey-mini-btn" id="okeyMiniRestart" aria-label="إعادة العداد من البداية" title="إعادة العد">🔄</button>
+        <button type="button" class="okey-mini-btn" id="okeyMiniPause" aria-label="إيقاف مؤقت أو استئناف العداد" title="إيقاف/استئناف">⏸️</button>
+      </div>
+    </div>
+    <iframe id="okeyFrame" title="حاسبة أوكي لتسجيل نتائج 4 لاعبين"></iframe>
+  </div>
 
   <!-- Settings Modal -->
   <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsHeading">
@@ -889,6 +1014,14 @@
       const settingsBtn = document.getElementById('settingsBtn');
       const settingsModal = document.getElementById('settingsModal');
       const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+      const okeyBtn = document.getElementById('okeyBtn');
+      const okeyOverlay = document.getElementById('okeyOverlay');
+      const closeOkeyBtn = document.getElementById('closeOkeyBtn');
+      const okeyFrame = document.getElementById('okeyFrame');
+      const okeyMiniTimer = document.getElementById('okeyMiniTimer');
+      const okeyMiniRestart = document.getElementById('okeyMiniRestart');
+      const okeyMiniPause = document.getElementById('okeyMiniPause');
+      let okeyFrameLoaded = false;
       const metaThemeColor = document.getElementById('metaThemeColor');
 
       const customSecInput = document.getElementById('customSecInput');
@@ -1553,6 +1686,19 @@
           hintText.textContent = 'اضغط في أي مكان لإعادة العد';
           pauseBtn.textContent = '⏸️';
         }
+
+        if (okeyMiniTimer) {
+          okeyMiniTimer.textContent = formatted;
+          okeyMiniTimer.classList.remove('warn', 'end');
+          if (status === 'running' && remaining <= 5 && remaining > 1 && settings.duration > 5) {
+            okeyMiniTimer.classList.add('warn');
+          } else if (status === 'finished' || (status === 'running' && remaining <= 1)) {
+            okeyMiniTimer.classList.add('end');
+          }
+        }
+        if (okeyMiniPause) {
+          okeyMiniPause.textContent = status === 'paused' ? '▶️' : '⏸️';
+        }
       }
 
       function applyTheme() {
@@ -1638,13 +1784,13 @@
 
       // --- Stage Interaction ---
       stage.addEventListener('pointerdown', (e) => {
-        if (settingsModal.classList.contains('open')) return;
+        if (settingsModal.classList.contains('open') || okeyOverlay.classList.contains('open')) return;
         if (e.target.closest('.top-controls')) return;
         startOrRestart(true);
       });
 
       stage.addEventListener('keydown', (e) => {
-        if (settingsModal.classList.contains('open')) return;
+        if (settingsModal.classList.contains('open') || okeyOverlay.classList.contains('open')) return;
         if (e.code === 'Space' || e.code === 'Enter') {
           e.preventDefault();
           startOrRestart(true);
@@ -1882,6 +2028,62 @@
           el.classList.add('error');
         }
       }
+
+      // --- Okey Scoreboard Overlay ---
+      function openOkeyOverlay() {
+        if (!okeyFrameLoaded) {
+          const qs = window.location.search || '';
+          okeyFrame.src = './okey.html' + qs;
+          okeyFrameLoaded = true;
+        }
+        okeyOverlay.classList.add('open');
+        closeOkeyBtn.focus();
+      }
+
+      function closeOkeyOverlay() {
+        okeyOverlay.classList.remove('open');
+        okeyBtn.focus();
+      }
+
+      okeyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        ensureAudio(true);
+        requestWakeLock(true);
+        openOkeyOverlay();
+      });
+
+      closeOkeyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeOkeyOverlay();
+      });
+
+      okeyMiniRestart.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startOrRestart(true);
+      });
+
+      okeyMiniPause.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+      });
+
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'okey_game_id' && e.data.gameId) {
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('g', e.data.gameId);
+            window.history.replaceState({}, '', url.toString());
+          } catch (err) {}
+        }
+      });
+
+      // Auto-open Okey Scoreboard if opened via a shared game link (?g=...)
+      try {
+        const initParams = new URLSearchParams(window.location.search);
+        if (initParams.has('g')) {
+          openOkeyOverlay();
+        }
+      } catch (e) {}
 
       // Init
       applyTheme();

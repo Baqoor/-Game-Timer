@@ -1,0 +1,2556 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>حاسبة أوكي | تسجيل نتائج 4 لاعبين</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
+  <style>
+    :root {
+      --felt-center: #145c38;
+      --felt-mid: #0e462a;
+      --felt-edge: #072918;
+      --gold: #eab308;
+      --gold-soft: #fef08a;
+
+      --tile-top: #fffdf8;
+      --tile-mid: #f7f1e3;
+      --tile-bottom: #e7dcc4;
+      --tile-edge: #cbbba0;
+      --tile-ink: #1c1917;
+      --tile-muted: #6b6256;
+
+      --p-red: #c81e1e;
+      --p-blue: #1d4ed8;
+      --p-yellow: #d97706;
+      --p-black: #18181b;
+
+      --neg-red: #dc2626;
+      --best-yellow-bg: #fef08a;
+      --best-yellow-ink: #854d0e;
+      --best-yellow-border: #eab308;
+      --glass-bg: rgba(7, 35, 21, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.13);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+      color: #f8fafc;
+      min-height: 100vh;
+      background-color: var(--felt-edge);
+      background-image:
+        radial-gradient(ellipse 90% 55% at 50% 0%, rgba(34, 139, 84, 0.45) 0%, transparent 65%),
+        radial-gradient(circle at 50% 35%, var(--felt-center) 0%, var(--felt-mid) 55%, var(--felt-edge) 100%),
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.015) 0px, rgba(255, 255, 255, 0.015) 2px, transparent 2px, transparent 5px);
+      background-attachment: fixed;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+
+    /* Compact Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: linear-gradient(180deg, rgba(35, 20, 13, 0.96) 0%, rgba(24, 14, 9, 0.94) 100%);
+      border-bottom: 2px solid rgba(234, 179, 8, 0.4);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(10px);
+    }
+
+    html.is-embedded .topbar-inner { padding-top: 8px; }
+
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-tile {
+      width: 32px;
+      height: 40px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, var(--tile-top) 0%, var(--tile-bottom) 100%);
+      border: 1px solid var(--tile-edge);
+      box-shadow: 0 2px 0 #b8a484, 0 3px 8px rgba(0,0,0,0.4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 0 4px;
+      flex-shrink: 0;
+    }
+
+    .brand-tile-num {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--p-red);
+      line-height: 1;
+    }
+
+    .brand-tile-dimple {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #d6c8b0, #f5eedc);
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.22);
+    }
+
+    .brand-text h1 {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fef3c7;
+      line-height: 1.15;
+    }
+
+    .brand-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+
+    .status-pill.live {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+    }
+
+    .status-pill.local {
+      background: rgba(251, 191, 36, 0.16);
+      border-color: rgba(251, 191, 36, 0.4);
+      color: #fde68a;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-pill.live .status-dot {
+      animation: pulse-live 1.8s infinite;
+    }
+
+    @keyframes pulse-live {
+      0% { box-shadow: 0 0 0 0 rgba(110, 231, 183, 0.7); }
+      70% { box-shadow: 0 0 0 6px rgba(110, 231, 183, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(110, 231, 183, 0); }
+    }
+
+    .game-code-chip {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: rgba(254, 243, 199, 0.85);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 1px 7px;
+      border-radius: 999px;
+      direction: ltr;
+    }
+
+    .view-only-pill {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #fff;
+      background: #2563eb;
+      padding: 1px 8px;
+      border-radius: 999px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.09);
+      color: #f8fafc;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      min-height: 40px;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #eab308, #ca8a04);
+      color: #1c1917;
+      border-color: #fde047;
+    }
+
+    .btn-gold:hover {
+      background: linear-gradient(135deg, #facc15, #eab308);
+    }
+
+    .btn-danger {
+      background: rgba(220, 38, 38, 0.22);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+
+    .btn-icon-only {
+      padding: 6px 9px;
+    }
+
+    .btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    /* Compact Main Container */
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 14px 14px calc(env(safe-area-inset-bottom, 0px) + 32px);
+    }
+
+    .mode-banner {
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(30, 58, 138, 0.45);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.86rem;
+    }
+
+    .mode-banner.pin-banner {
+      background: rgba(146, 64, 14, 0.45);
+      border-color: rgba(251, 191, 36, 0.5);
+    }
+
+    /* ========================================
+       COMPACT 4 OKEY TILE PLAYER CARDS
+       ======================================== */
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .okey-tile {
+      position: relative;
+      background: linear-gradient(175deg, var(--tile-top) 0%, var(--tile-mid) 68%, var(--tile-bottom) 100%);
+      color: var(--tile-ink);
+      border-radius: 14px;
+      border: 1.5px solid var(--tile-edge);
+      padding: 12px 10px 10px;
+      box-shadow:
+        0 4px 0 #c2b193,
+        0 8px 18px rgba(0, 0, 0, 0.36),
+        inset 0 2px 0 rgba(255, 255, 255, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      transition: transform 0.18s ease;
+    }
+
+    .okey-tile::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 14px;
+      left: 14px;
+      height: 4px;
+      border-radius: 0 0 5px 5px;
+      background: var(--player-color);
+    }
+
+    .okey-tile.is-leader {
+      border-color: var(--gold);
+      box-shadow:
+        0 4px 0 #b8962e,
+        0 0 0 2.5px rgba(234, 179, 8, 0.45),
+        0 10px 22px rgba(0, 0, 0, 0.42);
+    }
+
+    .leader-crown {
+      position: absolute;
+      top: -13px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 1.35rem;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .tile-top-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    .tile-rank-badge {
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(28, 25, 23, 0.07);
+      color: var(--tile-muted);
+    }
+
+    .okey-tile.is-leader .tile-rank-badge {
+      background: #fef08a;
+      color: #854d0e;
+    }
+
+    .tile-color-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--player-color);
+    }
+
+    .player-name-wrap {
+      width: 100%;
+    }
+
+    .player-name-btn {
+      width: 100%;
+      background: transparent;
+      border: 1px dashed transparent;
+      border-radius: 7px;
+      padding: 2px 6px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--tile-ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .player-name-btn:not(:disabled):hover {
+      background: rgba(0, 0, 0, 0.05);
+      border-color: rgba(0, 0, 0, 0.2);
+    }
+
+    .player-name-btn:disabled {
+      cursor: default;
+    }
+
+    .player-name-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .edit-pencil {
+      opacity: 0.38;
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+    }
+
+    .player-name-input {
+      width: 100%;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--tile-ink);
+      background: #fff;
+      border: 2px solid var(--player-color);
+      border-radius: 7px;
+      padding: 2px 6px;
+      outline: none;
+    }
+
+    .tile-score {
+      font-size: 2rem;
+      font-weight: 900;
+      line-height: 1.05;
+      color: var(--player-color);
+      margin: 2px 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tile-score.is-negative {
+      color: var(--neg-red);
+    }
+
+    .tile-dimple {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 35%, #d6c8ad 0%, #efe6d4 70%, #faf6ed 100%);
+      box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    /* Winner Banner */
+    .winner-banner {
+      background: linear-gradient(135deg, rgba(234, 179, 8, 0.22), rgba(202, 138, 4, 0.12));
+      border: 1.5px solid rgba(250, 204, 21, 0.55);
+      border-radius: 14px;
+      padding: 11px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .winner-banner-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .winner-banner h2 {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #fef08a;
+    }
+
+    .winner-banner p {
+      font-size: 0.82rem;
+      color: rgba(254, 249, 195, 0.9);
+    }
+
+    /* ========================================
+       TABBED ACTIVE ROUND CARD (COMPACT!)
+       ======================================== */
+    .round-panel {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
+      margin-bottom: 16px;
+    }
+
+    .round-tabs-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      flex-wrap: wrap;
+    }
+
+    .round-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .round-tab {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(0, 0, 0, 0.25);
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .round-tab:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+
+    .round-tab.active {
+      background: linear-gradient(135deg, #eab308, #ca8a04);
+      border-color: #fde047;
+      color: #1c1917;
+      font-weight: 800;
+      box-shadow: 0 2px 10px rgba(234, 179, 8, 0.32);
+    }
+
+    .round-tab .tab-check {
+      font-size: 0.72rem;
+      color: #34d399;
+      font-weight: 900;
+    }
+
+    .round-tab.active .tab-check {
+      color: #14532d;
+    }
+
+    .round-panel-tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .round-clear-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.75);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .round-clear-btn:hover {
+      background: rgba(220, 38, 38, 0.25);
+      border-color: rgba(248, 113, 113, 0.5);
+      color: #fecaca;
+    }
+
+    .round-next-btn {
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+      font-size: 0.76rem;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .round-next-btn:hover {
+      background: rgba(16, 185, 129, 0.35);
+    }
+
+    .round-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .player-round-row {
+      display: grid;
+      grid-template-columns: minmax(90px, 1.1fr) auto auto auto 60px;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-right: 4px solid var(--player-color);
+      border-radius: 11px;
+      padding: 8px 11px;
+    }
+
+    .pr-name {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: #f8fafc;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .control-cluster {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .cluster-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.62);
+      white-space: nowrap;
+    }
+
+    /* Segmented 1-4 Rank Buttons */
+    .seg-group {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .rank-btn {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.75);
+      font-size: 0.85rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .rank-btn:not(:disabled):hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .rank-btn.active {
+      background: linear-gradient(180deg, #fffdf8, #ece2cc);
+      color: #1c1917;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+    }
+
+    .rank-btn.active[data-rank="1"] {
+      background: linear-gradient(135deg, #facc15, #eab308);
+      color: #1c1917;
+    }
+
+    /* Penalty 25 / 50 / 75 / 100 Pills */
+    .pen-btn {
+      min-width: 38px;
+      height: 38px;
+      padding: 0 6px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .pen-btn:not(:disabled):hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .pen-btn.active {
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.45);
+    }
+
+    /* Joker Button */
+    .joker-btn {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(0, 0, 0, 0.28);
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 0.76rem;
+      font-weight: 800;
+      padding: 0 10px;
+      height: 40px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .joker-btn:not(:disabled):hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .joker-btn.active {
+      background: linear-gradient(135deg, #7c3aed, #6d28d9);
+      border-color: #c4b5fd;
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(124, 58, 237, 0.45);
+    }
+
+    .joker-btn:disabled,
+    .pen-btn:disabled,
+    .rank-btn:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+
+    .joker-btn.active:disabled,
+    .pen-btn.active:disabled,
+    .rank-btn.active:disabled {
+      opacity: 0.95;
+    }
+
+    .readonly-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      background: rgba(0, 0, 0, 0.28);
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    .readonly-pill.r1 {
+      background: rgba(234, 179, 8, 0.24);
+      color: #fef08a;
+    }
+
+    .readonly-pill.pen {
+      background: rgba(220, 38, 38, 0.28);
+      color: #fecaca;
+    }
+
+    /* Round Score Pill */
+    .round-score-pill {
+      text-align: center;
+      font-size: 0.98rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 6px;
+      border-radius: 9px;
+      background: rgba(0, 0, 0, 0.32);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .round-score-pill.empty {
+      color: rgba(255, 255, 255, 0.35);
+      font-weight: 600;
+    }
+
+    .round-score-pill.is-lowest {
+      background: var(--best-yellow-bg);
+      color: var(--best-yellow-ink);
+      border-color: var(--best-yellow-border);
+    }
+
+    .round-score-pill.is-negative {
+      color: #fecaca;
+      background: rgba(220, 38, 38, 0.38);
+      border-color: rgba(248, 113, 113, 0.7);
+    }
+
+    .round-score-pill.is-lowest.is-negative {
+      background: var(--best-yellow-bg);
+      color: var(--neg-red);
+      border-color: var(--best-yellow-border);
+    }
+
+    /* ========================================
+       COMPACT RESULTS TABLE
+       ======================================== */
+    .table-card {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    }
+
+    .table-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .table-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #fef3c7;
+    }
+
+    .table-hint {
+      font-size: 0.76rem;
+      color: rgba(236, 253, 245, 0.74);
+    }
+
+    .table-scroll {
+      overflow: hidden;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    table.results-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      text-align: center;
+    }
+
+    .results-table th,
+    .results-table td {
+      padding: 9px 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-variant-numeric: tabular-nums;
+      vertical-align: middle;
+    }
+
+    .results-table thead th {
+      background: rgba(0, 0, 0, 0.38);
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: #fef3c7;
+    }
+
+    .results-table thead th.col-round {
+      text-align: right;
+      padding-right: 10px;
+      width: 78px;
+    }
+
+    .th-player {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      max-width: 100%;
+    }
+
+    .th-player-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .th-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+      border: 1.5px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .results-table tbody tr {
+      cursor: pointer;
+      transition: background 0.14s;
+    }
+
+    .results-table tbody tr:hover td {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .results-table tbody tr.active-row td {
+      background: rgba(234, 179, 8, 0.09);
+    }
+
+    .results-table tbody td.col-round {
+      text-align: right;
+      padding-right: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.88);
+      white-space: nowrap;
+    }
+
+    .round-label-short {
+      display: none;
+    }
+
+    .cell-score {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      padding: 2px 7px;
+      border-radius: 7px;
+      font-weight: 800;
+      font-size: 0.9rem;
+    }
+
+    .cell-score.empty {
+      color: rgba(255, 255, 255, 0.3);
+      font-weight: 600;
+    }
+
+    .cell-score.is-lowest {
+      background: var(--best-yellow-bg);
+      color: var(--best-yellow-ink);
+    }
+
+    .cell-score.is-negative {
+      color: #f87171;
+    }
+
+    .cell-score.is-lowest.is-negative {
+      background: var(--best-yellow-bg);
+      color: var(--neg-red);
+    }
+
+    .cell-tags {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.65rem;
+      line-height: 1.1;
+      color: rgba(255, 255, 255, 0.68);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .results-table tfoot td {
+      background: rgba(0, 0, 0, 0.42);
+      border-top: 2px solid rgba(234, 179, 8, 0.45);
+      border-bottom: none;
+      font-size: 1.02rem;
+      font-weight: 900;
+      padding: 10px 4px;
+    }
+
+    .results-table tfoot td.col-round {
+      text-align: right;
+      padding-right: 10px;
+      color: #fef08a;
+      font-size: 0.84rem;
+    }
+
+    .total-cell-val.is-leader {
+      color: #fde047;
+    }
+
+    .total-cell-val.is-negative {
+      color: #f87171;
+    }
+
+    .table-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      font-size: 0.75rem;
+      color: rgba(236, 253, 245, 0.74);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .legend-swatch.yellow {
+      background: var(--best-yellow-bg);
+      border: 1px solid var(--best-yellow-border);
+    }
+
+    .legend-swatch.red {
+      background: rgba(220, 38, 38, 0.45);
+      border: 1px solid #f87171;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding: 14px 16px 22px;
+      font-size: 0.82rem;
+      color: rgba(236, 253, 245, 0.68);
+      margin-top: 10px;
+    }
+
+    .footer strong {
+      color: #fef3c7;
+    }
+
+    /* Modals & Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(5px);
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 460px;
+      background: linear-gradient(180deg, #103b25 0%, #0a2919 100%);
+      border: 1.5px solid rgba(234, 179, 8, 0.4);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      color: #f8fafc;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .modal-head h3 {
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: #fef08a;
+    }
+
+    .modal-close {
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      font-size: 1.15rem;
+      cursor: pointer;
+    }
+
+    .field-group {
+      margin-bottom: 12px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #fef3c7;
+      margin-bottom: 5px;
+    }
+
+    .field-hint {
+      font-size: 0.74rem;
+      color: rgba(236, 253, 245, 0.72);
+      margin-top: 4px;
+    }
+
+    .copy-row {
+      display: flex;
+      gap: 7px;
+    }
+
+    .text-input {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 9px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 16px;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: var(--gold);
+    }
+
+    .text-input.ltr {
+      direction: ltr;
+      text-align: left;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    .checkbox-row input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--gold);
+    }
+
+    .rules-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+
+    .rules-list li {
+      background: rgba(0, 0, 0, 0.24);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 9px 11px;
+    }
+
+    .rules-list strong {
+      color: #fef08a;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .code-snippet {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      direction: ltr;
+      text-align: left;
+      overflow-x: auto;
+      color: #a7f3d0;
+      margin: 8px 0;
+      line-height: 1.5;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #1c1917;
+      color: #fef3c7;
+      border: 1px solid rgba(234, 179, 8, 0.5);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 820px) {
+      .player-round-row {
+        grid-template-columns: 1fr auto;
+        grid-template-rows: auto auto auto;
+        gap: 7px 8px;
+      }
+      .pr-name {
+        grid-column: 1 / 2;
+        grid-row: 1 / 2;
+      }
+      .round-score-pill {
+        grid-column: 2 / 3;
+        grid-row: 1 / 2;
+        min-width: 56px;
+      }
+      .rank-cluster {
+        grid-column: 1 / 2;
+        grid-row: 2 / 3;
+      }
+      .joker-cluster {
+        grid-column: 2 / 3;
+        grid-row: 2 / 3;
+        justify-self: end;
+      }
+      .penalty-cluster {
+        grid-column: 1 / 3;
+        grid-row: 3 / 4;
+        justify-content: space-between;
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .players-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+      .tile-score {
+        font-size: 1.75rem;
+      }
+      .btn {
+        font-size: 0.76rem;
+        padding: 5px 9px;
+      }
+      .round-tab {
+        padding: 5px 9px;
+        font-size: 0.76rem;
+      }
+      .table-card {
+        padding: 10px;
+      }
+      .results-table thead th.col-round {
+        width: 50px;
+        padding-right: 6px;
+        font-size: 0.74rem;
+      }
+      .results-table tbody td.col-round,
+      .results-table tfoot td.col-round {
+        padding-right: 6px;
+        font-size: 0.74rem;
+      }
+      .round-label-full {
+        display: none;
+      }
+      .round-label-short {
+        display: inline;
+      }
+      .th-player {
+        flex-direction: column;
+        gap: 3px;
+        font-size: 0.74rem;
+      }
+      .cell-score {
+        min-width: 28px;
+        padding: 2px 5px;
+        font-size: 0.82rem;
+      }
+      .results-table tfoot td {
+        font-size: 0.9rem;
+      }
+    }
+
+    /* Print Styles */
+    @media print {
+      body {
+        background: #fff !important;
+        color: #111 !important;
+      }
+      .topbar,
+      .round-panel,
+      .mode-banner,
+      .modal-backdrop,
+      .toast,
+      .edit-pencil,
+      .winner-banner button {
+        display: none !important;
+      }
+      .container {
+        max-width: 100%;
+        padding: 0;
+      }
+      .print-header {
+        display: block !important;
+        text-align: center;
+        margin-bottom: 14px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid #111;
+      }
+      .players-grid {
+        grid-template-columns: repeat(4, 1fr) !important;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .okey-tile {
+        box-shadow: none !important;
+        border: 1.5px solid #999 !important;
+        background: #fff !important;
+      }
+      .table-card {
+        background: #fff !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+      }
+      .table-title, .table-hint, .table-legend, .footer, .footer strong {
+        color: #111 !important;
+      }
+      .results-table th, .results-table td {
+        color: #111 !important;
+        border: 1px solid #cbd5e1 !important;
+        background: #fff !important;
+      }
+      .results-table thead th {
+        background: #f1f5f9 !important;
+      }
+      .results-table tfoot td {
+        background: #f8fafc !important;
+        border-top: 2px solid #111 !important;
+      }
+      .cell-score.is-lowest {
+        background: #fef08a !important;
+        color: #854d0e !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .cell-score.is-negative,
+      .tile-score.is-negative,
+      .total-cell-val.is-negative {
+        color: #dc2626 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+
+    .print-header {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-tile" aria-hidden="true">
+          <span class="brand-tile-num">13</span>
+          <span class="brand-tile-dimple"></span>
+        </div>
+        <div class="brand-text">
+          <h1>حاسبة أوكي</h1>
+          <div class="brand-sub">
+            <button type="button" id="statusPill" class="status-pill local" title="حالة الاتصال وإعداد Firebase">
+              <span class="status-dot"></span>
+              <span id="statusText">محلي</span>
+            </button>
+            <span class="game-code-chip" id="gameCodeChip">#-----</span>
+            <span class="view-only-pill" id="viewOnlyBadge" style="display:none;">مشاهدة فقط</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-gold" id="btnShare">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>مشاركة</span>
+        </button>
+        <button type="button" class="btn" id="btnNewGame">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>لعبة جديدة</span>
+        </button>
+        <button type="button" class="btn" id="btnPrint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>طباعة</span>
+        </button>
+        <button type="button" class="btn btn-icon-only" id="btnRules" title="قواعد الحساب" aria-label="قواعد الحساب">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="print-header">
+      <h2>جدول نتائج لعبة أوكي</h2>
+      <p id="printMeta"></p>
+    </div>
+
+    <div id="modeBanner" class="mode-banner" style="display:none;"></div>
+
+    <!-- Compact Top 4 Okey Tile Player Cards -->
+    <section aria-label="اللاعبون والمجموع">
+      <div class="players-grid" id="playersGrid"></div>
+    </section>
+
+    <!-- Winner Banner -->
+    <section id="winnerBanner" class="winner-banner" style="display:none;" aria-live="polite"></section>
+
+    <!-- Compact Tabbed Active Round Panel -->
+    <section class="round-panel" aria-label="تسجيل الجولة">
+      <div class="round-tabs-bar">
+        <div class="round-tabs" id="roundTabs" role="tablist"></div>
+        <div class="round-panel-tools" id="roundTools"></div>
+      </div>
+      <div class="round-rows" id="activeRoundRows"></div>
+    </section>
+
+    <!-- Compact Summary Results Table -->
+    <section class="table-card" aria-label="جدول النتائج">
+      <div class="table-head-row">
+        <h2 class="table-title">جدول النتائج</h2>
+        <span class="table-hint" id="progressBadge">0 / 5 جولات مكتملة · اضغط أي جولة للتعديل</span>
+      </div>
+      <div class="table-scroll">
+        <table class="results-table" id="resultsTable"></table>
+      </div>
+      <div class="table-legend">
+        <span class="legend-item"><span class="legend-swatch yellow"></span> أقل نتيجة في الجولة</span>
+        <span class="legend-item"><span class="legend-swatch red"></span> رقم سالب</span>
+        <span class="legend-item">🃏 جوكر (-50)</span>
+        <span class="legend-item">⚠️ بلنتي (+25 / 50 / 75 / 100)</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    جميع الحقوق محفوظة &copy; <span id="copyrightYear"></span> <strong>باقر الدرازي</strong>
+  </footer>
+
+  <!-- Share & PIN Modal -->
+  <div class="modal-backdrop" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="shareModalTitle">مشاركة اللعبة المباشرة</h3>
+        <button type="button" class="modal-close" data-close="shareModal" aria-label="إغلاق">&times;</button>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="writeLinkInput">رابط التسجيل (تعديل وكتابة)</label>
+        <div class="copy-row">
+          <input type="text" id="writeLinkInput" class="text-input ltr" readonly />
+          <button type="button" class="btn btn-gold" id="btnCopyWrite">نسخ</button>
+        </div>
+        <p class="field-hint">أرسله لمن يسجل النتائج معك في نفس الوقت.</p>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="viewLinkInput">رابط المشاهدة (للمتفرجين فقط)</label>
+        <div class="copy-row">
+          <input type="text" id="viewLinkInput" class="text-input ltr" readonly />
+          <button type="button" class="btn" id="btnCopyView">نسخ</button>
+        </div>
+        <p class="field-hint">يعرض النتائج مباشرة بدون أزرار تعديل.</p>
+      </div>
+
+      <div class="field-group" id="pinSection" style="padding-top:10px; border-top:1px solid rgba(255,255,255,0.1);">
+        <label class="field-label" for="pinInput">حماية برمز سري للكتابة (اختياري)</label>
+        <div class="copy-row">
+          <input type="text" id="pinInput" class="text-input ltr" maxlength="8" placeholder="مثلاً: 1234" />
+          <button type="button" class="btn" id="btnSavePin">حفظ الرمز</button>
+          <button type="button" class="btn btn-danger" id="btnClearPin" style="display:none;">إلغاء</button>
+        </div>
+        <p class="field-hint" id="pinStatusHint">عند تفعيل الرمز، لا يستطيع أحد التعديل إلا برابط التسجيل أو إدخال الرمز.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="shareModal">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Game Modal -->
+  <div class="modal-backdrop" id="newGameModal" role="dialog" aria-modal="true" aria-labelledby="newGameModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="newGameModalTitle">بدء لعبة جديدة</h3>
+        <button type="button" class="modal-close" data-close="newGameModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <p style="font-size:0.88rem; color:rgba(255,255,255,0.88);">
+        سيتم إنشاء لعبة جديدة بكود رابط جديد وتصفير جميع الجولات الخمس.
+      </p>
+      <label class="checkbox-row">
+        <input type="checkbox" id="keepNamesCheck" checked />
+        <span>الاحتفاظ بأسماء اللاعبين الحالية</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="newGameModal">إلغاء</button>
+        <button type="button" class="btn btn-gold" id="btnConfirmNewGame">ابدأ لعبة جديدة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div class="modal-backdrop" id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="rulesModalTitle">قواعد حساب نقاط أوكي</h3>
+        <button type="button" class="modal-close" data-close="rulesModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <ul class="rules-list">
+        <li>
+          <strong>نقاط الترتيب في كل جولة</strong>
+          الأول: 0 &nbsp;|&nbsp; الثاني: 50 &nbsp;|&nbsp; الثالث: 100 &nbsp;|&nbsp; الرابع: 150
+        </li>
+        <li>
+          <strong>كسر الجوكر 🃏</strong>
+          أي لاعب يكسر جوكر يُخصم منه 50 نقطة لنفسه (حتى الأول يصبح -50)، ويُضاف +50 نقطة على كل لاعب جاء في مركز بعده.
+        </li>
+        <li>
+          <strong>البلنتي ⚠️</strong>
+          تختار قيمة البلنتي يدوياً لكل لاعب: +25 أو +50 أو +75 أو +100 (اضغط نفس الرقم لإلغائه).
+        </li>
+        <li>
+          <strong>الفائز والتظليل</strong>
+          الفائز هو صاحب أقل مجموع نقاط ويحصل على التاج 👑. أقل نتيجة في الجولة تظهر بالأصفر، والأرقام السالبة بالأحمر.
+        </li>
+      </ul>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-gold" data-close="rulesModal">حسناً</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Info Modal -->
+  <div class="modal-backdrop" id="firebaseModal" role="dialog" aria-modal="true" aria-labelledby="firebaseModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="firebaseModalTitle">حالة المزامنة وربط Firebase</h3>
+        <button type="button" class="modal-close" data-close="firebaseModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <p id="firebaseModalDesc" style="font-size:0.86rem; color:rgba(255,255,255,0.88); margin-bottom:8px;"></p>
+      <div class="code-snippet">const FIREBASE_CONFIG = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+  projectId: "YOUR_PROJECT"
+};</div>
+      <p style="font-size:0.78rem; color:rgba(236,253,245,0.75);">
+        افتح ملف <strong>index.html</strong> والصق إعدادات Realtime Database في المتغير <code>FIREBASE_CONFIG</code> ثم ارفعه على Netlify.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-gold" data-close="firebaseModal">فهمت</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unlock PIN Modal -->
+  <div class="modal-backdrop" id="unlockPinModal" role="dialog" aria-modal="true" aria-labelledby="unlockPinTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="unlockPinTitle">إدخال الرمز السري للكتابة</h3>
+        <button type="button" class="modal-close" data-close="unlockPinModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="unlockPinInput">أدخل الرمز السري لتفعيل التعديل</label>
+        <input type="password" id="unlockPinInput" class="text-input ltr" placeholder="الرمز السري" />
+        <p class="field-hint" id="unlockPinError" style="color:#fca5a5; display:none;">الرمز غير صحيح، حاول مرة أخرى.</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="unlockPinModal">إلغاء</button>
+        <button type="button" class="btn btn-gold" id="btnSubmitUnlockPin">فتح التعديل</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // إعدادات Firebase للمشاركة المباشرة (Live Sync)
+      // الصق إعدادات مشروعك من Firebase Console هنا.
+      // قبل اللصق، تعمل الصفحة محلياً على جهازك تلقائياً.
+      // =========================================================
+      const FIREBASE_CONFIG = {
+        apiKey: "",
+        authDomain: "",
+        databaseURL: "",
+        projectId: "",
+        storageBucket: "",
+        messagingSenderId: "",
+        appId: ""
+      };
+
+      const PLAYER_META = [
+        { id: 0, defaultName: 'اللاعب 1', colorName: 'أحمر', color: '#c81e1e' },
+        { id: 1, defaultName: 'اللاعب 2', colorName: 'أزرق', color: '#1d4ed8' },
+        { id: 2, defaultName: 'اللاعب 3', colorName: 'أصفر', color: '#d97706' },
+        { id: 3, defaultName: 'اللاعب 4', colorName: 'أسود', color: '#18181b' }
+      ];
+
+      const RANK_POINTS = { 1: 0, 2: 50, 3: 100, 4: 150 };
+      const PENALTY_OPTIONS = [25, 50, 75, 100];
+      const RANK_LABELS = { 1: 'الأول', 2: 'الثاني', 3: 'الثالث', 4: 'الرابع' };
+
+      let gameId = '';
+      let isViewOnlyParam = false;
+      let urlPinParam = '';
+      let unlockedLocally = false;
+      let editingPlayerIdx = null;
+      let activeRoundIdx = 0;
+      let isLiveConnected = false;
+      let dbRef = null;
+      let celebratedGame = false;
+      let toastTimer = null;
+
+      let state = createFreshState();
+
+      function createFreshState(existingNames) {
+        return {
+          players: PLAYER_META.map((m, i) => ({
+            name: (existingNames && existingNames[i]) ? existingNames[i] : m.defaultName
+          })),
+          rounds: Array.from({ length: 5 }, () => ({
+            players: Array.from({ length: 4 }, () => ({
+              rank: null,
+              joker: false,
+              penalty: 0
+            }))
+          })),
+          writePin: '',
+          updatedAt: Date.now()
+        };
+      }
+
+      function generateGameCode() {
+        const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+        let code = '';
+        for (let i = 0; i < 5; i++) {
+          code += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return code;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function copyToClipboard(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg);
+        } catch (e) {
+          showToast('انسخ الرابط يدوياً من الحقل');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function safeUpdateUrl(newGameId) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('g', newGameId);
+          if (!isViewOnlyParam) {
+            url.searchParams.delete('mode');
+            url.searchParams.delete('v');
+          }
+          window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'okey_game_id', gameId: newGameId }, '*');
+          }
+        } catch (e) {}
+      }
+
+      function getBaseShareUrl() {
+        try {
+          const targetHref = (window.parent && window.parent !== window && window.parent.location && window.parent.location.href)
+            ? window.parent.location.href
+            : window.location.href;
+          const url = new URL(targetHref);
+          if (url.protocol === 'http:' || url.protocol === 'https:') {
+            return url.origin + url.pathname;
+          }
+        } catch (e) {}
+        return window.location.origin + window.location.pathname;
+      }
+
+      function canEdit() {
+        if (isViewOnlyParam) return false;
+        if (state.writePin && !unlockedLocally && urlPinParam !== state.writePin) {
+          return false;
+        }
+        return true;
+      }
+
+      function isPinLocked() {
+        return !isViewOnlyParam && Boolean(state.writePin) && !unlockedLocally && urlPinParam !== state.writePin;
+      }
+
+      // =========================================================
+      // Scoring Engine
+      // =========================================================
+      function calcRoundScores(round) {
+        const scores = round.players.map(p => {
+          const hasAnyInput = p.rank !== null || p.joker || p.penalty > 0;
+          if (!hasAnyInput) return null;
+
+          let score = p.rank !== null ? RANK_POINTS[p.rank] : 0;
+
+          // أي لاعب يكسر جوكر يُخصم منه 50 نقطة لنفسه (حتى لو كان الأول: 0 - 50 = -50)
+          if (p.joker) {
+            score -= 50;
+          }
+
+          // يُضاف +50 عن كل لاعب في مركز قبله (أفضل منه) كسر جوكر
+          if (p.rank !== null) {
+            const jokersBefore = round.players.filter(
+              other => other.rank !== null && other.rank < p.rank && other.joker
+            ).length;
+            score += jokersBefore * 50;
+          }
+
+          // البلنتي المختار (25 أو 50 أو 75 أو 100)
+          if (p.penalty > 0) {
+            score += p.penalty;
+          }
+          return score;
+        });
+
+        const validScores = scores.filter(s => s !== null);
+        const minScore = validScores.length > 0 ? Math.min(...validScores) : null;
+        const assignedCount = round.players.filter(p => p.rank !== null).length;
+
+        return {
+          scores,
+          minScore,
+          isComplete: assignedCount === 4,
+          isPartial: assignedCount > 0 && assignedCount < 4
+        };
+      }
+
+      function calcStandings() {
+        const roundResults = state.rounds.map(calcRoundScores);
+        const totals = [0, 0, 0, 0];
+        let anyScoreEntered = false;
+
+        roundResults.forEach(r => {
+          r.scores.forEach((s, idx) => {
+            if (s !== null) {
+              totals[idx] += s;
+              anyScoreEntered = true;
+            }
+          });
+        });
+
+        const sortedUnique = [...totals].sort((a, b) => a - b);
+        const standings = totals.map(t => sortedUnique.indexOf(t) + 1);
+        const minTotal = Math.min(...totals);
+        const completedRounds = roundResults.filter(r => r.isComplete).length;
+
+        return { roundResults, totals, standings, minTotal, anyScoreEntered, completedRounds };
+      }
+
+      // =========================================================
+      // Persistence & Firebase
+      // =========================================================
+      function localKey(id) {
+        return 'okey_scoreboard_v3_' + id;
+      }
+
+      function saveLocal() {
+        try {
+          localStorage.setItem(localKey(gameId), JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function loadLocal(id) {
+        try {
+          const raw = localStorage.getItem(localKey(id));
+          if (!raw) return null;
+          return sanitizeState(JSON.parse(raw));
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function sanitizeState(raw) {
+        if (!raw || typeof raw !== 'object') return createFreshState();
+        const players = Array.from({ length: 4 }, (_, i) => ({
+          name: (raw.players && raw.players[i] && typeof raw.players[i].name === 'string' && raw.players[i].name.trim())
+            ? raw.players[i].name.trim().slice(0, 24)
+            : PLAYER_META[i].defaultName
+        }));
+        const rounds = Array.from({ length: 5 }, (_, rIdx) => {
+          const srcRound = raw.rounds && raw.rounds[rIdx];
+          const rPlayers = Array.from({ length: 4 }, (_, pIdx) => {
+            const sp = srcRound && srcRound.players && srcRound.players[pIdx];
+            const rank = sp && [1, 2, 3, 4].includes(Number(sp.rank)) ? Number(sp.rank) : null;
+            const penVal = sp && PENALTY_OPTIONS.includes(Number(sp.penalty)) ? Number(sp.penalty) : 0;
+            return {
+              rank,
+              joker: Boolean(sp && sp.joker),
+              penalty: penVal
+            };
+          });
+          return { players: rPlayers };
+        });
+        return {
+          players,
+          rounds,
+          writePin: typeof raw.writePin === 'string' ? raw.writePin.slice(0, 8) : '',
+          updatedAt: Number(raw.updatedAt) || Date.now()
+        };
+      }
+
+      function saveAndRender() {
+        state.updatedAt = Date.now();
+        saveLocal();
+        if (dbRef && canEdit()) {
+          dbRef.set(state).catch(() => {});
+        }
+        renderAll();
+      }
+
+      function hasFirebaseConfig() {
+        return Boolean(FIREBASE_CONFIG && FIREBASE_CONFIG.databaseURL && FIREBASE_CONFIG.databaseURL.trim());
+      }
+
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = src;
+          s.onload = resolve;
+          s.onerror = reject;
+          document.head.appendChild(s);
+        });
+      }
+
+      function initFirebaseIfConfigured() {
+        if (!hasFirebaseConfig()) {
+          updateConnectionBadge(false);
+          return;
+        }
+        loadScript('https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js')
+          .then(() => loadScript('https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js'))
+          .then(() => {
+            if (!window.firebase.apps.length) {
+              window.firebase.initializeApp(FIREBASE_CONFIG);
+            }
+            const db = window.firebase.database();
+            db.ref('.info/connected').on('value', snap => {
+              isLiveConnected = Boolean(snap.val());
+              updateConnectionBadge(isLiveConnected);
+            });
+            attachFirebaseGameListener(gameId);
+          })
+          .catch(() => {
+            isLiveConnected = false;
+            updateConnectionBadge(false);
+          });
+      }
+
+      function attachFirebaseGameListener(id) {
+        if (!window.firebase || !window.firebase.apps || !window.firebase.apps.length) return;
+        if (dbRef) dbRef.off();
+        dbRef = window.firebase.database().ref('okey_games/' + id);
+        dbRef.on('value', snap => {
+          const val = snap.val();
+          if (val) {
+            state = sanitizeState(val);
+            saveLocal();
+            renderAll();
+          } else if (canEdit()) {
+            dbRef.set(state).catch(() => {});
+          }
+        });
+      }
+
+      function updateConnectionBadge(live) {
+        const pill = document.getElementById('statusPill');
+        const text = document.getElementById('statusText');
+        if (!pill || !text) return;
+        pill.className = live ? 'status-pill live' : 'status-pill local';
+        text.textContent = live ? 'مباشر' : 'محلي';
+      }
+
+      // =========================================================
+      // State Mutations
+      // =========================================================
+      function setPlayerRank(roundIdx, playerIdx, newRank) {
+        if (!canEdit()) return;
+        const round = state.rounds[roundIdx];
+        const currentRank = round.players[playerIdx].rank;
+
+        if (currentRank === newRank) {
+          round.players[playerIdx].rank = null;
+        } else {
+          const otherIdx = round.players.findIndex((p, i) => i !== playerIdx && p.rank === newRank);
+          if (otherIdx !== -1) {
+            round.players[otherIdx].rank = currentRank;
+          }
+          round.players[playerIdx].rank = newRank;
+
+          // Auto-fill the 4th player when 3 ranks are assigned
+          const unassigned = [];
+          const used = new Set();
+          round.players.forEach((p, i) => {
+            if (p.rank === null) unassigned.push(i);
+            else used.add(p.rank);
+          });
+          if (unassigned.length === 1 && used.size === 3) {
+            const missing = [1, 2, 3, 4].find(r => !used.has(r));
+            round.players[unassigned[0]].rank = missing;
+          }
+        }
+        saveAndRender();
+      }
+
+      function toggleJoker(roundIdx, playerIdx) {
+        if (!canEdit()) return;
+        const p = state.rounds[roundIdx].players[playerIdx];
+        p.joker = !p.joker;
+        saveAndRender();
+      }
+
+      function setPenalty(roundIdx, playerIdx, amount) {
+        if (!canEdit()) return;
+        const p = state.rounds[roundIdx].players[playerIdx];
+        p.penalty = (p.penalty === amount) ? 0 : amount;
+        saveAndRender();
+      }
+
+      function clearRound(roundIdx) {
+        if (!canEdit()) return;
+        state.rounds[roundIdx].players = Array.from({ length: 4 }, () => ({
+          rank: null,
+          joker: false,
+          penalty: 0
+        }));
+        saveAndRender();
+        showToast('تم مسح الجولة ' + (roundIdx + 1));
+      }
+
+      function startEditPlayerName(playerIdx) {
+        if (!canEdit()) return;
+        editingPlayerIdx = playerIdx;
+        renderPlayers(calcStandings());
+        const input = document.getElementById('playerNameInput_' + playerIdx);
+        if (input) {
+          input.focus();
+          input.select();
+        }
+      }
+
+      function commitPlayerName(playerIdx, newVal) {
+        const cleaned = (newVal || '').trim().slice(0, 24);
+        state.players[playerIdx].name = cleaned || PLAYER_META[playerIdx].defaultName;
+        editingPlayerIdx = null;
+        saveAndRender();
+      }
+
+      function startNewGame(keepNames) {
+        const names = keepNames ? state.players.map(p => p.name) : null;
+        gameId = generateGameCode();
+        isViewOnlyParam = false;
+        urlPinParam = '';
+        unlockedLocally = true;
+        activeRoundIdx = 0;
+        celebratedGame = false;
+        state = createFreshState(names);
+        safeUpdateUrl(gameId);
+        saveLocal();
+        if (hasFirebaseConfig()) {
+          attachFirebaseGameListener(gameId);
+        }
+        renderAll();
+        showToast('تم بدء لعبة جديدة (#' + gameId + ')');
+      }
+
+      // =========================================================
+      // Rendering
+      // =========================================================
+      function renderAll() {
+        const summary = calcStandings();
+        renderTopMeta(summary);
+        renderModeBanner();
+        renderPlayers(summary);
+        renderWinnerBanner(summary);
+        renderActiveRoundPanel(summary);
+        renderResultsTable(summary);
+      }
+
+      function renderTopMeta(summary) {
+        const codeChip = document.getElementById('gameCodeChip');
+        if (codeChip) codeChip.textContent = '#' + gameId;
+
+        const viewBadge = document.getElementById('viewOnlyBadge');
+        if (viewBadge) viewBadge.style.display = isViewOnlyParam ? 'inline-block' : 'none';
+
+        const btnNew = document.getElementById('btnNewGame');
+        if (btnNew) btnNew.style.display = isViewOnlyParam ? 'none' : 'inline-flex';
+
+        const progress = document.getElementById('progressBadge');
+        if (progress) {
+          progress.textContent = summary.completedRounds + ' / 5 جولات مكتملة · اضغط أي جولة للتعديل';
+        }
+
+        const printMeta = document.getElementById('printMeta');
+        if (printMeta) {
+          const dateStr = new Date().toLocaleDateString('ar-BH', { year: 'numeric', month: 'long', day: 'numeric' });
+          printMeta.textContent = 'كود اللعبة: #' + gameId + ' — ' + dateStr;
+        }
+      }
+
+      function renderModeBanner() {
+        const banner = document.getElementById('modeBanner');
+        if (!banner) return;
+
+        if (isViewOnlyParam) {
+          banner.className = 'mode-banner';
+          banner.style.display = 'flex';
+          banner.innerHTML = '<span>👁️ <strong>وضع المشاهدة فقط:</strong> يمكنك متابعة النتائج مباشرة دون تعديل.</span>';
+        } else if (isPinLocked()) {
+          banner.className = 'mode-banner pin-banner';
+          banner.style.display = 'flex';
+          banner.innerHTML =
+            '<span>🔒 <strong>اللعبة محمية برمز سري:</strong> أدخل الرمز لتفعيل التسجيل.</span>' +
+            '<button type="button" class="btn btn-gold" id="btnOpenUnlockPin">إدخال الرمز</button>';
+          const unlockBtn = document.getElementById('btnOpenUnlockPin');
+          if (unlockBtn) unlockBtn.addEventListener('click', () => openModal('unlockPinModal'));
+        } else {
+          banner.style.display = 'none';
+        }
+      }
+
+      function renderPlayers(summary) {
+        const grid = document.getElementById('playersGrid');
+        if (!grid) return;
+        const editable = canEdit();
+
+        grid.innerHTML = state.players.map((player, idx) => {
+          const meta = PLAYER_META[idx];
+          const total = summary.totals[idx];
+          const rank = summary.standings[idx];
+          const isLeader = summary.anyScoreEntered && total === summary.minTotal;
+
+          const nameBlock = (editingPlayerIdx === idx && editable)
+            ? `<input type="text" id="playerNameInput_${idx}" class="player-name-input" value="${escapeHtml(player.name)}" maxlength="24" />`
+            : `<button type="button" class="player-name-btn" data-edit-player="${idx}" ${editable ? '' : 'disabled'}>
+                 <span class="player-name-text">${escapeHtml(player.name)}</span>
+                 ${editable ? '<svg class="edit-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>' : ''}
+               </button>`;
+
+          return `
+            <article class="okey-tile ${isLeader ? 'is-leader' : ''}" style="--player-color:${meta.color};">
+              ${isLeader ? '<div class="leader-crown" aria-label="المتصدر">👑</div>' : ''}
+              <div class="tile-top-row">
+                <span class="tile-rank-badge">المركز ${summary.anyScoreEntered ? rank : '—'}</span>
+                <span class="tile-color-dot" title="لون الحجر: ${meta.colorName}"></span>
+              </div>
+              <div class="player-name-wrap">${nameBlock}</div>
+              <div class="tile-score ${total < 0 ? 'is-negative' : ''}">${total}</div>
+              <div class="tile-dimple" aria-hidden="true"></div>
+            </article>
+          `;
+        }).join('');
+
+        if (editingPlayerIdx !== null) {
+          const input = document.getElementById('playerNameInput_' + editingPlayerIdx);
+          if (input) {
+            const idx = editingPlayerIdx;
+            input.addEventListener('blur', () => commitPlayerName(idx, input.value));
+            input.addEventListener('keydown', e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitPlayerName(idx, input.value);
+              } else if (e.key === 'Escape') {
+                editingPlayerIdx = null;
+                renderPlayers(calcStandings());
+              }
+            });
+          }
+        }
+      }
+
+      function renderWinnerBanner(summary) {
+        const banner = document.getElementById('winnerBanner');
+        if (!banner) return;
+
+        if (summary.completedRounds === 5) {
+          const winners = state.players
+            .map((p, i) => ({ name: p.name, total: summary.totals[i] }))
+            .filter(p => p.total === summary.minTotal);
+
+          const namesStr = winners.map(w => escapeHtml(w.name)).join(' و ');
+          const title = winners.length > 1 ? 'تعادل على الصدارة!' : 'مبروك للفائز!';
+
+          banner.style.display = 'flex';
+          banner.innerHTML = `
+            <div class="winner-banner-main">
+              <span style="font-size:1.7rem;">🏆</span>
+              <div>
+                <h2>${title} ${namesStr}</h2>
+                <p>أنهى الجولات الخمس بأقل مجموع: <strong>${summary.minTotal}</strong> نقطة</p>
+              </div>
+            </div>
+            ${canEdit() ? '<button type="button" class="btn btn-gold" id="btnBannerNewGame">لعبة جديدة</button>' : ''}
+          `;
+
+          const btn = document.getElementById('btnBannerNewGame');
+          if (btn) btn.addEventListener('click', () => openModal('newGameModal'));
+
+          if (!celebratedGame) {
+            celebratedGame = true;
+            if (typeof window.confetti === 'function') {
+              try { window.confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } }); } catch (e) {}
+            }
+          }
+        } else {
+          banner.style.display = 'none';
+          celebratedGame = false;
+        }
+      }
+
+      function renderActiveRoundPanel(summary) {
+        const tabsEl = document.getElementById('roundTabs');
+        const toolsEl = document.getElementById('roundTools');
+        const rowsEl = document.getElementById('activeRoundRows');
+        if (!tabsEl || !toolsEl || !rowsEl) return;
+
+        const editable = canEdit();
+        const rIdx = activeRoundIdx;
+        const round = state.rounds[rIdx];
+        const res = summary.roundResults[rIdx];
+
+        tabsEl.innerHTML = state.rounds.map((_, idx) => {
+          const done = summary.roundResults[idx].isComplete;
+          return `
+            <button type="button"
+              class="round-tab ${idx === rIdx ? 'active' : ''}"
+              role="tab"
+              aria-selected="${idx === rIdx}"
+              data-select-round="${idx}">
+              <span>الجولة ${idx + 1}</span>
+              ${done ? '<span class="tab-check">✓</span>' : ''}
+            </button>
+          `;
+        }).join('');
+
+        const hasAnything = round.players.some(p => p.rank !== null || p.joker || p.penalty > 0);
+        toolsEl.innerHTML = `
+          ${(editable && hasAnything)
+            ? `<button type="button" class="round-clear-btn" data-action="clear-round" data-round="${rIdx}">مسح الجولة</button>`
+            : ''}
+          ${(res.isComplete && rIdx < 4)
+            ? `<button type="button" class="round-next-btn" data-select-round="${rIdx + 1}">الجولة ${rIdx + 2} ←</button>`
+            : ''}
+        `;
+
+        rowsEl.innerHTML = round.players.map((rp, pIdx) => {
+          const meta = PLAYER_META[pIdx];
+          const score = res.scores[pIdx];
+          const isLowest = score !== null && res.minScore !== null && score === res.minScore;
+          const isNeg = score !== null && score < 0;
+
+          const rankBlock = editable
+            ? `<div class="control-cluster rank-cluster">
+                 <span class="cluster-label">الترتيب</span>
+                 <div class="seg-group" role="group">
+                   ${[1, 2, 3, 4].map(n => `
+                     <button type="button"
+                       class="rank-btn ${rp.rank === n ? 'active' : ''}"
+                       data-action="rank"
+                       data-round="${rIdx}"
+                       data-player="${pIdx}"
+                       data-rank="${n}">${n}</button>
+                   `).join('')}
+                 </div>
+               </div>`
+            : `<div class="control-cluster rank-cluster">
+                 <span class="readonly-pill ${rp.rank === 1 ? 'r1' : ''}">${rp.rank ? RANK_LABELS[rp.rank] : '—'}</span>
+               </div>`;
+
+          const jokerBlock = `
+            <div class="control-cluster joker-cluster">
+              <button type="button"
+                class="joker-btn ${rp.joker ? 'active' : ''}"
+                data-action="joker"
+                data-round="${rIdx}"
+                data-player="${pIdx}"
+                ${editable ? '' : 'disabled'}>🃏 جوكر -50</button>
+            </div>
+          `;
+
+          const penaltyBlock = editable
+            ? `<div class="control-cluster penalty-cluster">
+                 <span class="cluster-label">⚠️ بلنتي</span>
+                 <div class="seg-group" role="group">
+                   ${PENALTY_OPTIONS.map(val => `
+                     <button type="button"
+                       class="pen-btn ${rp.penalty === val ? 'active' : ''}"
+                       data-action="penalty"
+                       data-round="${rIdx}"
+                       data-player="${pIdx}"
+                       data-penalty="${val}">${val}</button>
+                   `).join('')}
+                 </div>
+               </div>`
+            : `<div class="control-cluster penalty-cluster">
+                 ${rp.penalty > 0 ? `<span class="readonly-pill pen">⚠️ +${rp.penalty}</span>` : '<span class="readonly-pill">بدون بلنتي</span>'}
+               </div>`;
+
+          let scoreClass = 'round-score-pill';
+          if (score === null) scoreClass += ' empty';
+          if (isLowest) scoreClass += ' is-lowest';
+          if (isNeg) scoreClass += ' is-negative';
+
+          return `
+            <div class="player-round-row" style="--player-color:${meta.color};">
+              <div class="pr-name" title="${escapeHtml(state.players[pIdx].name)}">${escapeHtml(state.players[pIdx].name)}</div>
+              ${rankBlock}
+              ${jokerBlock}
+              ${penaltyBlock}
+              <div class="${scoreClass}">${score === null ? '—' : score}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderResultsTable(summary) {
+        const table = document.getElementById('resultsTable');
+        if (!table) return;
+
+        const thead = `
+          <thead>
+            <tr>
+              <th class="col-round">الجولة</th>
+              ${state.players.map((p, idx) => `
+                <th title="${escapeHtml(p.name)}">
+                  <span class="th-player">
+                    <span class="th-dot" style="background:${PLAYER_META[idx].color};"></span>
+                    <span class="th-player-name">${escapeHtml(p.name)}</span>
+                  </span>
+                </th>
+              `).join('')}
+            </tr>
+          </thead>
+        `;
+
+        const tbody = `
+          <tbody>
+            ${state.rounds.map((round, rIdx) => {
+              const res = summary.roundResults[rIdx];
+              return `
+                <tr class="${rIdx === activeRoundIdx ? 'active-row' : ''}" data-select-round="${rIdx}">
+                  <td class="col-round"><span class="round-label-full">الجولة ${rIdx + 1}</span><span class="round-label-short">ج${rIdx + 1}</span></td>
+                  ${round.players.map((rp, pIdx) => {
+                    const score = res.scores[pIdx];
+                    const isLowest = score !== null && res.minScore !== null && score === res.minScore;
+                    const isNeg = score !== null && score < 0;
+                    let cls = 'cell-score';
+                    if (score === null) cls += ' empty';
+                    if (isLowest) cls += ' is-lowest';
+                    if (isNeg) cls += ' is-negative';
+
+                    const tags = [];
+                    if (rp.joker) tags.push('🃏');
+                    if (rp.penalty > 0) tags.push('⚠️' + rp.penalty);
+
+                    return `
+                      <td>
+                        <span class="${cls}">${score === null ? '—' : score}</span>
+                        ${tags.length ? `<span class="cell-tags">${tags.join(' ')}</span>` : ''}
+                      </td>
+                    `;
+                  }).join('')}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        `;
+
+        const tfoot = `
+          <tfoot>
+            <tr>
+              <td class="col-round">المجموع</td>
+              ${summary.totals.map((total) => {
+                const isLeader = summary.anyScoreEntered && total === summary.minTotal;
+                const isNeg = total < 0;
+                return `
+                  <td>
+                    <span class="total-cell-val ${isLeader ? 'is-leader' : ''} ${isNeg ? 'is-negative' : ''}">
+                      ${isLeader ? '👑 ' : ''}${total}
+                    </span>
+                  </td>
+                `;
+              }).join('')}
+            </tr>
+          </tfoot>
+        `;
+
+        table.innerHTML = thead + tbody + tfoot;
+      }
+
+      // =========================================================
+      // Modals
+      // =========================================================
+      function openModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+
+        if (id === 'shareModal') {
+          updateShareModalFields();
+        } else if (id === 'firebaseModal') {
+          const desc = document.getElementById('firebaseModalDesc');
+          if (desc) {
+            desc.textContent = isLiveConnected
+              ? 'الصفحة متصلة حالياً بقاعدة بيانات Firebase والمزامنة المباشرة تعمل فوراً.'
+              : 'الصفحة تعمل حالياً محلياً على جهازك. لتفعيل المشاركة المباشرة، الصق إعدادات Firebase في الملف:';
+          }
+        } else if (id === 'unlockPinModal') {
+          const inp = document.getElementById('unlockPinInput');
+          const err = document.getElementById('unlockPinError');
+          if (inp) inp.value = '';
+          if (err) err.style.display = 'none';
+        }
+
+        el.classList.add('open');
+      }
+
+      function closeModal(id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('open');
+      }
+
+      function updateShareModalFields() {
+        const base = getBaseShareUrl();
+        const writeUrl = base + '?g=' + encodeURIComponent(gameId) + (state.writePin ? '&k=' + encodeURIComponent(state.writePin) : '');
+        const viewUrl = base + '?g=' + encodeURIComponent(gameId) + '&mode=view';
+
+        document.getElementById('writeLinkInput').value = writeUrl;
+        document.getElementById('viewLinkInput').value = viewUrl;
+
+        const pinSection = document.getElementById('pinSection');
+        const pinInput = document.getElementById('pinInput');
+        const btnClearPin = document.getElementById('btnClearPin');
+        const pinHint = document.getElementById('pinStatusHint');
+
+        if (pinSection) pinSection.style.display = canEdit() ? 'block' : 'none';
+        if (pinInput) pinInput.value = state.writePin || '';
+        if (btnClearPin) btnClearPin.style.display = state.writePin ? 'inline-flex' : 'none';
+        if (pinHint) {
+          pinHint.textContent = state.writePin
+            ? 'الرمز السري مفعّل حالياً ومضمّن تلقائياً داخل رابط التسجيل أعلاه.'
+            : 'عند تفعيل الرمز، لا يستطيع أحد التعديل إلا برابط التسجيل أو إدخال الرمز.';
+        }
+      }
+
+      // =========================================================
+      // Events
+      // =========================================================
+      function bindEvents() {
+        document.getElementById('playersGrid').addEventListener('click', e => {
+          const btn = e.target.closest('[data-edit-player]');
+          if (!btn || btn.disabled) return;
+          startEditPlayerName(Number(btn.dataset.editPlayer));
+        });
+
+        // Round tabs & next button
+        document.querySelector('.round-panel').addEventListener('click', e => {
+          const tab = e.target.closest('[data-select-round]');
+          if (tab) {
+            activeRoundIdx = Number(tab.dataset.selectRound);
+            renderAll();
+            return;
+          }
+
+          const btn = e.target.closest('button[data-action]');
+          if (!btn || btn.disabled) return;
+          const action = btn.dataset.action;
+          const rIdx = Number(btn.dataset.round);
+          const pIdx = Number(btn.dataset.player);
+
+          if (action === 'rank') {
+            setPlayerRank(rIdx, pIdx, Number(btn.dataset.rank));
+          } else if (action === 'joker') {
+            toggleJoker(rIdx, pIdx);
+          } else if (action === 'penalty') {
+            setPenalty(rIdx, pIdx, Number(btn.dataset.penalty));
+          } else if (action === 'clear-round') {
+            clearRound(rIdx);
+          }
+        });
+
+        // Clicking a round row in Results Table jumps to that round
+        document.getElementById('resultsTable').addEventListener('click', e => {
+          const row = e.target.closest('tr[data-select-round]');
+          if (!row) return;
+          activeRoundIdx = Number(row.dataset.selectRound);
+          renderAll();
+        });
+
+        document.getElementById('btnShare').addEventListener('click', () => openModal('shareModal'));
+        document.getElementById('btnNewGame').addEventListener('click', () => openModal('newGameModal'));
+        document.getElementById('btnPrint').addEventListener('click', () => window.print());
+        document.getElementById('btnRules').addEventListener('click', () => openModal('rulesModal'));
+        document.getElementById('statusPill').addEventListener('click', () => openModal('firebaseModal'));
+
+        document.querySelectorAll('[data-close]').forEach(btn => {
+          btn.addEventListener('click', () => closeModal(btn.dataset.close));
+        });
+        document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+          backdrop.addEventListener('click', e => {
+            if (e.target === backdrop) closeModal(backdrop.id);
+          });
+        });
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape') {
+            document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+          }
+        });
+
+        document.getElementById('btnCopyWrite').addEventListener('click', () => {
+          copyToClipboard(document.getElementById('writeLinkInput').value, 'تم نسخ رابط التسجيل');
+        });
+        document.getElementById('btnCopyView').addEventListener('click', () => {
+          copyToClipboard(document.getElementById('viewLinkInput').value, 'تم نسخ رابط المشاهدة');
+        });
+
+        document.getElementById('btnSavePin').addEventListener('click', () => {
+          if (!canEdit()) return;
+          const pin = document.getElementById('pinInput').value.trim().slice(0, 8);
+          state.writePin = pin;
+          unlockedLocally = true;
+          saveAndRender();
+          updateShareModalFields();
+          showToast(pin ? 'تم تفعيل الرمز السري للكتابة' : 'تم إلغاء الرمز السري');
+        });
+
+        document.getElementById('btnClearPin').addEventListener('click', () => {
+          if (!canEdit()) return;
+          state.writePin = '';
+          saveAndRender();
+          updateShareModalFields();
+          showToast('تم إلغاء الرمز السري');
+        });
+
+        document.getElementById('btnSubmitUnlockPin').addEventListener('click', () => {
+          const entered = document.getElementById('unlockPinInput').value.trim();
+          const err = document.getElementById('unlockPinError');
+          if (entered && entered === state.writePin) {
+            unlockedLocally = true;
+            closeModal('unlockPinModal');
+            renderAll();
+            showToast('تم فتح التعديل بنجاح');
+          } else if (err) {
+            err.style.display = 'block';
+          }
+        });
+
+        document.getElementById('btnConfirmNewGame').addEventListener('click', () => {
+          const keepNames = document.getElementById('keepNamesCheck').checked;
+          closeModal('newGameModal');
+          startNewGame(keepNames);
+        });
+      }
+
+      function init() {
+        const yearEl = document.getElementById('copyrightYear');
+        if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+        const params = new URLSearchParams(window.location.search);
+        const paramG = (params.get('g') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16);
+        isViewOnlyParam = params.get('mode') === 'view' || params.get('v') === '1';
+        urlPinParam = (params.get('k') || '').trim();
+
+        if (paramG) {
+          gameId = paramG;
+        } else {
+          gameId = generateGameCode();
+          safeUpdateUrl(gameId);
+        }
+
+        const saved = loadLocal(gameId);
+        if (saved) {
+          state = saved;
+        } else {
+          state = createFreshState();
+          unlockedLocally = !isViewOnlyParam;
+          saveLocal();
+        }
+
+        if (!state.writePin || urlPinParam === state.writePin) {
+          unlockedLocally = !isViewOnlyParam;
+        }
+
+        bindEvents();
+        renderAll();
+        initFirebaseIfConfigured();
+      }
+
+      if (window.parent && window.parent !== window) {
+        document.documentElement.classList.add('is-embedded');
+      }
+      init();
+    })();
+  </script>
+</body>
+</html>
