@@ -63,10 +63,10 @@
       cursor: pointer;
       overflow: hidden;
       padding:
-        calc(env(safe-area-inset-top, 0px) + 64px)
-        calc(env(safe-area-inset-right, 0px) + 16px)
-        calc(env(safe-area-inset-bottom, 0px) + 48px)
-        calc(env(safe-area-inset-left, 0px) + 16px);
+        calc(env(safe-area-inset-top, 0px) + 56px)
+        calc(env(safe-area-inset-right, 0px) + 8px)
+        calc(env(safe-area-inset-bottom, 0px) + 60px)
+        calc(env(safe-area-inset-left, 0px) + 8px);
     }
 
     /* Visual flash overlay */
@@ -166,17 +166,20 @@
     }
 
     #timerDisplay {
+      --sy: 1;
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1;
       font-weight: 900;
-      line-height: 1;
-      letter-spacing: -0.03em;
+      line-height: 0.86;
+      letter-spacing: -0.045em;
       direction: ltr;
       unicode-bidi: isolate;
       max-width: 100%;
       white-space: nowrap;
+      transform: scaleY(var(--sy));
+      transform-origin: center center;
       transition: color 0.2s ease, transform 0.12s ease;
-      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.28);
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.34);
     }
 
     #timerDisplay.state-warn {
@@ -190,23 +193,29 @@
     }
 
     @keyframes pulseWarn {
-      0% { transform: scale(1); }
-      45% { transform: scale(1.07); }
-      100% { transform: scale(1); }
+      0% { transform: scaleY(var(--sy)) scale(1); }
+      45% { transform: scaleY(var(--sy)) scale(1.05); }
+      100% { transform: scaleY(var(--sy)) scale(1); }
     }
 
     @keyframes pulseEnd {
-      0% { transform: scale(1); }
-      35% { transform: scale(1.1); }
-      100% { transform: scale(1); }
+      0% { transform: scaleY(var(--sy)) scale(1); }
+      35% { transform: scaleY(var(--sy)) scale(1.07); }
+      100% { transform: scaleY(var(--sy)) scale(1); }
     }
 
     #hintText {
-      margin-top: 18px;
-      font-size: 15px;
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 34px);
+      left: 16px;
+      right: 16px;
+      text-align: center;
+      font-size: 14px;
       font-weight: 600;
-      opacity: 0.72;
+      opacity: 0.68;
       letter-spacing: 0.01em;
+      pointer-events: none;
+      z-index: 15;
     }
 
     /* Bottom developer credit */
@@ -653,14 +662,14 @@
         <section class="section-card">
           <h3 class="section-title">حجم الأرقام</h3>
           <div class="range-wrap">
-            <input type="range" id="fontScaleRange" min="50" max="160" step="5" aria-label="التحكم بحجم أرقام العداد" />
-            <span class="range-val" id="fontScaleVal">115%</span>
+            <input type="range" id="fontScaleRange" min="60" max="150" step="5" aria-label="التحكم بحجم أرقام العداد" />
+            <span class="range-val" id="fontScaleVal">125%</span>
           </div>
           <div class="size-presets">
-            <button type="button" class="chip-btn" data-scale="70">صغير</button>
-            <button type="button" class="chip-btn" data-scale="100">متوسط</button>
-            <button type="button" class="chip-btn" data-scale="125">كبير</button>
-            <button type="button" class="chip-btn" data-scale="155">عملاق</button>
+            <button type="button" class="chip-btn" data-scale="75">متوسط</button>
+            <button type="button" class="chip-btn" data-scale="100">كبير</button>
+            <button type="button" class="chip-btn" data-scale="125">ضخم</button>
+            <button type="button" class="chip-btn" data-scale="150">ملء الشاشة</button>
           </div>
         </section>
 
@@ -832,7 +841,7 @@
 
       const DEFAULTS = {
         duration: 30,
-        fontScale: 115,
+        fontScale: 125,
         bgColor: '#0f172a',
         fgColor: '#f8fafc',
         volume: 100,
@@ -1253,22 +1262,45 @@
         }
       });
 
-      // --- Responsive Font Sizing (Zero Horizontal Overflow) ---
+      // --- Responsive Full-Screen Font Sizing (~3/4 Screen, Zero Horizontal Overflow) ---
       function updateTimerFontSize() {
-        const digits = String(remaining).length;
-        const scaleFactor = settings.fontScale / 100;
-        const vw = Math.min(window.innerWidth, 900);
+        const formatted = remaining < 10 ? '0' + remaining : String(remaining);
+        const digits = formatted.length;
+        const vw = window.innerWidth;
         const vh = window.innerHeight;
-        // Fit comfortably for 2 or 3+ digits without ever overflowing
-        const digitDivisor = digits <= 2 ? 1.55 : (digits === 3 ? 2.25 : 2.9);
-        const maxByWidth = (vw * 0.88) / digitDivisor;
-        const maxByHeight = vh * 0.48;
-        const base = Math.min(maxByWidth, maxByHeight);
-        const finalPx = Math.max(48, Math.min(base * scaleFactor, (vw * 0.92) / (digits * 0.62)));
-        timerDisplay.style.fontSize = Math.round(finalPx) + 'px';
+        const availW = vw * 0.94;
+        const availH = vh * 0.74; // ~3/4 of viewport height
+
+        // Scale factor relative to 125% (default = fills ~3/4 of screen)
+        const userFactor = Math.max(0.5, Math.min(1.25, settings.fontScale / 125));
+
+        // Base font size constrained by width first, then height
+        const estCharWidthRatio = digits <= 2 ? 0.56 : 0.58;
+        const maxFontByWidth = availW / (digits * estCharWidthRatio);
+        const maxFontByHeight = availH / 0.82;
+        let fontPx = Math.max(56, Math.min(maxFontByWidth, maxFontByHeight) * userFactor);
+
+        // Apply font size and measure real rendered width to guarantee zero horizontal clipping
+        timerDisplay.style.setProperty('--sy', '1');
+        timerDisplay.style.fontSize = Math.round(fontPx) + 'px';
+        const measuredW = timerDisplay.scrollWidth;
+        if (measuredW > availW && measuredW > 0) {
+          fontPx = fontPx * (availW / measuredW);
+          timerDisplay.style.fontSize = Math.round(fontPx) + 'px';
+        }
+
+        // In tall portrait screens, apply clean stadium-clock vertical scaling so digits fill ~3/4 of screen height
+        const currentVisualH = fontPx * 0.74;
+        const targetVisualH = availH * userFactor;
+        let scaleY = 1;
+        if (vh > vw * 1.15 && currentVisualH < targetVisualH) {
+          scaleY = Math.min(1.68, targetVisualH / currentVisualH);
+        }
+        timerDisplay.style.setProperty('--sy', scaleY.toFixed(3));
       }
 
       window.addEventListener('resize', updateTimerFontSize);
+      window.addEventListener('orientationchange', () => setTimeout(updateTimerFontSize, 120));
 
       // --- Render UI ---
       function renderDisplay() {
