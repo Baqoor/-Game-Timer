@@ -593,14 +593,31 @@
 
     .player-round-row {
       display: grid;
-      grid-template-columns: minmax(90px, 1.1fr) auto auto auto 60px;
+      grid-template-columns: minmax(90px, 1fr) auto auto 64px;
+      grid-template-rows: auto auto;
       align-items: center;
-      gap: 10px;
+      gap: 8px 10px;
       background: rgba(255, 255, 255, 0.055);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-right: 4px solid var(--player-color);
       border-radius: 11px;
-      padding: 8px 11px;
+      padding: 9px 11px;
+    }
+
+    .pr-name { grid-column: 1 / 2; grid-row: 1 / 2; }
+    .rank-cluster { grid-column: 2 / 3; grid-row: 1 / 2; }
+    .joker-cluster { grid-column: 3 / 4; grid-row: 1 / 2; }
+    .round-score-pill { grid-column: 4 / 5; grid-row: 1 / 2; }
+    .extra-penalties-row {
+      grid-column: 1 / 5;
+      grid-row: 2 / 3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      flex-wrap: wrap;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
     }
 
     .pr-name {
@@ -690,6 +707,32 @@
       box-shadow: 0 2px 6px rgba(220, 38, 38, 0.45);
     }
 
+    /* Fifty (1=50, 2=100, 3=150, 4=200) Pills */
+    .fifty-btn {
+      min-width: 38px;
+      height: 38px;
+      padding: 0 6px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.75);
+      font-size: 0.84rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .fifty-btn:not(:disabled):hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .fifty-btn.active {
+      background: linear-gradient(135deg, #ea580c, #c2410c);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(234, 88, 12, 0.45);
+    }
+
     /* Joker Button */
     .joker-btn {
       border: 1px solid rgba(255, 255, 255, 0.15);
@@ -722,6 +765,7 @@
 
     .joker-btn:disabled,
     .pen-btn:disabled,
+    .fifty-btn:disabled,
     .rank-btn:disabled {
       cursor: default;
       opacity: 0.45;
@@ -729,6 +773,7 @@
 
     .joker-btn.active:disabled,
     .pen-btn.active:disabled,
+    .fifty-btn.active:disabled,
     .rank-btn.active:disabled {
       opacity: 0.95;
     }
@@ -753,6 +798,11 @@
     .readonly-pill.pen {
       background: rgba(220, 38, 38, 0.28);
       color: #fecaca;
+    }
+
+    .readonly-pill.fifty {
+      background: rgba(234, 88, 12, 0.28);
+      color: #fed7aa;
     }
 
     /* Round Score Pill */
@@ -1229,9 +1279,15 @@
         grid-row: 2 / 3;
         justify-self: end;
       }
-      .penalty-cluster {
+      .extra-penalties-row {
         grid-column: 1 / 3;
         grid-row: 3 / 4;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 7px;
+      }
+      .penalty-cluster,
+      .fifty-cluster {
         justify-content: space-between;
         width: 100%;
       }
@@ -1443,7 +1499,8 @@
         <span class="legend-item"><span class="legend-swatch yellow"></span> أقل نتيجة في الجولة</span>
         <span class="legend-item"><span class="legend-swatch red"></span> رقم سالب</span>
         <span class="legend-item">🃏 جوكر (-50)</span>
-        <span class="legend-item">⚠️ بلنتي (+25 / 50 / 75 / 100)</span>
+        <span class="legend-item">⚠️ خاس الجوكر (+25 / 50 / 75 / 100)</span>
+        <span class="legend-item">➕ خمسين (1=50، 2=100، 3=150، 4=200)</span>
       </div>
     </section>
   </main>
@@ -1532,8 +1589,12 @@
           أي لاعب يكسر جوكر يُخصم منه 50 نقطة لنفسه (حتى الأول يصبح -50)، ويُضاف +50 نقطة على كل لاعب جاء في مركز بعده.
         </li>
         <li>
-          <strong>البلنتي ⚠️</strong>
-          تختار قيمة البلنتي يدوياً لكل لاعب: +25 أو +50 أو +75 أو +100 (اضغط نفس الرقم لإلغائه).
+          <strong>خاس الجوكر ⚠️</strong>
+          تختار قيمة خاس الجوكر يدوياً لكل لاعب: +25 أو +50 أو +75 أو +100 (اضغط نفس الرقم لإلغائه).
+        </li>
+        <li>
+          <strong>خمسين ➕</strong>
+          تختار العدد (1 إلى 4) لكل لاعب: 1 = +50 &nbsp;|&nbsp; 2 = +100 &nbsp;|&nbsp; 3 = +150 &nbsp;|&nbsp; 4 = +200 (اضغط نفس الرقم لإلغائه).
         </li>
         <li>
           <strong>الفائز والتظليل</strong>
@@ -1618,6 +1679,7 @@
 
       const RANK_POINTS = { 1: 0, 2: 50, 3: 100, 4: 150 };
       const PENALTY_OPTIONS = [25, 50, 75, 100];
+      const FIFTY_OPTIONS = [1, 2, 3, 4];
       const RANK_LABELS = { 1: 'الأول', 2: 'الثاني', 3: 'الثالث', 4: 'الرابع' };
 
       let gameId = '';
@@ -1642,7 +1704,8 @@
             players: Array.from({ length: 4 }, () => ({
               rank: null,
               joker: false,
-              penalty: 0
+              penalty: 0,
+              fifty: 0
             }))
           })),
           writePin: '',
@@ -1749,7 +1812,8 @@
       // =========================================================
       function calcRoundScores(round) {
         const scores = round.players.map(p => {
-          const hasAnyInput = p.rank !== null || p.joker || p.penalty > 0;
+          const fiftyCount = p.fifty || 0;
+          const hasAnyInput = p.rank !== null || p.joker || p.penalty > 0 || fiftyCount > 0;
           if (!hasAnyInput) return null;
 
           let score = p.rank !== null ? RANK_POINTS[p.rank] : 0;
@@ -1767,9 +1831,14 @@
             score += jokersBefore * 50;
           }
 
-          // البلنتي المختار (25 أو 50 أو 75 أو 100)
+          // خاس الجوكر (25 أو 50 أو 75 أو 100)
           if (p.penalty > 0) {
             score += p.penalty;
+          }
+
+          // خمسين (1=50، 2=100، 3=150، 4=200)
+          if (fiftyCount > 0) {
+            score += fiftyCount * 50;
           }
           return score;
         });
@@ -1844,10 +1913,12 @@
             const sp = srcRound && srcRound.players && srcRound.players[pIdx];
             const rank = sp && [1, 2, 3, 4].includes(Number(sp.rank)) ? Number(sp.rank) : null;
             const penVal = sp && PENALTY_OPTIONS.includes(Number(sp.penalty)) ? Number(sp.penalty) : 0;
+            const fiftyVal = sp && FIFTY_OPTIONS.includes(Number(sp.fifty)) ? Number(sp.fifty) : 0;
             return {
               rank,
               joker: Boolean(sp && sp.joker),
-              penalty: penVal
+              penalty: penVal,
+              fifty: fiftyVal
             };
           });
           return { players: rPlayers };
@@ -1977,12 +2048,20 @@
         saveAndRender();
       }
 
+      function setFifty(roundIdx, playerIdx, count) {
+        if (!canEdit()) return;
+        const p = state.rounds[roundIdx].players[playerIdx];
+        p.fifty = (p.fifty === count) ? 0 : count;
+        saveAndRender();
+      }
+
       function clearRound(roundIdx) {
         if (!canEdit()) return;
         state.rounds[roundIdx].players = Array.from({ length: 4 }, () => ({
           rank: null,
           joker: false,
-          penalty: 0
+          penalty: 0,
+          fifty: 0
         }));
         saveAndRender();
         showToast('تم مسح الجولة ' + (roundIdx + 1));
@@ -2194,7 +2273,7 @@
           `;
         }).join('');
 
-        const hasAnything = round.players.some(p => p.rank !== null || p.joker || p.penalty > 0);
+        const hasAnything = round.players.some(p => p.rank !== null || p.joker || p.penalty > 0 || (p.fifty || 0) > 0);
         toolsEl.innerHTML = `
           ${(editable && hasAnything)
             ? `<button type="button" class="round-clear-btn" data-action="clear-round" data-round="${rIdx}">مسح الجولة</button>`
@@ -2241,8 +2320,8 @@
 
           const penaltyBlock = editable
             ? `<div class="control-cluster penalty-cluster">
-                 <span class="cluster-label">⚠️ بلنتي</span>
-                 <div class="seg-group" role="group">
+                 <span class="cluster-label">⚠️ خاس الجوكر</span>
+                 <div class="seg-group" role="group" aria-label="خاس الجوكر">
                    ${PENALTY_OPTIONS.map(val => `
                      <button type="button"
                        class="pen-btn ${rp.penalty === val ? 'active' : ''}"
@@ -2254,7 +2333,27 @@
                  </div>
                </div>`
             : `<div class="control-cluster penalty-cluster">
-                 ${rp.penalty > 0 ? `<span class="readonly-pill pen">⚠️ +${rp.penalty}</span>` : '<span class="readonly-pill">بدون بلنتي</span>'}
+                 ${rp.penalty > 0 ? `<span class="readonly-pill pen">⚠️ خاس الجوكر +${rp.penalty}</span>` : '<span class="readonly-pill">بدون خاس الجوكر</span>'}
+               </div>`;
+
+          const fiftyVal = rp.fifty || 0;
+          const fiftyBlock = editable
+            ? `<div class="control-cluster fifty-cluster">
+                 <span class="cluster-label">➕ خمسين${fiftyVal > 0 ? ' (+' + (fiftyVal * 50) + ')' : ''}</span>
+                 <div class="seg-group" role="group" aria-label="خمسين">
+                   ${FIFTY_OPTIONS.map(num => `
+                     <button type="button"
+                       class="fifty-btn ${fiftyVal === num ? 'active' : ''}"
+                       data-action="fifty"
+                       data-round="${rIdx}"
+                       data-player="${pIdx}"
+                       data-fifty="${num}"
+                       title="${num * 50} نقطة">${num}</button>
+                   `).join('')}
+                 </div>
+               </div>`
+            : `<div class="control-cluster fifty-cluster">
+                 ${fiftyVal > 0 ? `<span class="readonly-pill fifty">➕ خمسين +${fiftyVal * 50}</span>` : ''}
                </div>`;
 
           let scoreClass = 'round-score-pill';
@@ -2267,8 +2366,11 @@
               <div class="pr-name" title="${escapeHtml(state.players[pIdx].name)}">${escapeHtml(state.players[pIdx].name)}</div>
               ${rankBlock}
               ${jokerBlock}
-              ${penaltyBlock}
               <div class="${scoreClass}">${score === null ? '—' : score}</div>
+              <div class="extra-penalties-row">
+                ${penaltyBlock}
+                ${fiftyBlock}
+              </div>
             </div>
           `;
         }).join('');
@@ -2313,6 +2415,7 @@
                     const tags = [];
                     if (rp.joker) tags.push('🃏');
                     if (rp.penalty > 0) tags.push('⚠️' + rp.penalty);
+                    if ((rp.fifty || 0) > 0) tags.push('➕' + (rp.fifty * 50));
 
                     return `
                       <td>
@@ -2434,6 +2537,8 @@
             toggleJoker(rIdx, pIdx);
           } else if (action === 'penalty') {
             setPenalty(rIdx, pIdx, Number(btn.dataset.penalty));
+          } else if (action === 'fifty') {
+            setFifty(rIdx, pIdx, Number(btn.dataset.fifty));
           } else if (action === 'clear-round') {
             clearRound(rIdx);
           }
